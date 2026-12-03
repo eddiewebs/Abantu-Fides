@@ -21,72 +21,95 @@ const COLORS = {
 
 const LETTERS = [
   { upper: 'Α', lower: 'α', name: 'Alpha', latin: 'A', sound: 'a', example: 'ἀγάπη' },
-  { upper: 'Β', lower: 'β', name: 'Beta', latin: 'B', sound: 'b', example: 'βίβλος' },
-  { upper: 'Γ', lower: 'γ', name: 'Gamma', latin: 'G', sound: 'g', example: 'γραφή' },
-  { upper: 'Δ', lower: 'δ', name: 'Delta', latin: 'D', sound: 'd', example: 'δόξα' },
-  { upper: 'Ε', lower: 'ε', name: 'Epsilon', latin: 'E', sound: 'e', example: 'ἐν' },
-  { upper: 'Ζ', lower: 'ζ', name: 'Zeta', latin: 'Z', sound: 'z', example: 'ζωή' },
-  { upper: 'Η', lower: 'η', name: 'Eta', latin: 'Ē', sound: 'ē (long e)', example: 'ἡμέρα' },
-  { upper: 'Θ', lower: 'θ', name: 'Theta', latin: 'Th', sound: 'th (aspirated t in reconstructed pronunciation)', example: 'θεός' },
+  { upper: 'Β', lower: 'β', name: 'Beta', latin: 'B', sound: 'b in an early reconstructed pronunciation; later Koine pronunciation developed', example: 'βίβλος' },
+  { upper: 'Γ', lower: 'γ', name: 'Gamma', latin: 'G', sound: 'g; its sound can change before certain consonants', example: 'γραφή' },
+  { upper: 'Δ', lower: 'δ', name: 'Delta', latin: 'D', sound: 'd in an early reconstructed pronunciation; later pronunciation developed', example: 'δόξα' },
+  { upper: 'Ε', lower: 'ε', name: 'Epsilon', latin: 'E', sound: 'short e', example: 'ἐν' },
+  { upper: 'Ζ', lower: 'ζ', name: 'Zeta', latin: 'Z', sound: 'z (historical realisation varied)', example: 'ζωή' },
+  { upper: 'Η', lower: 'η', name: 'Eta', latin: 'Ē', sound: 'long ē in the classical system; later Koine pronunciation changed', example: 'ἡμέρα' },
+  { upper: 'Θ', lower: 'θ', name: 'Theta', latin: 'Th', sound: 'aspirated t in an early reconstructed system; later a fricative', example: 'θεός' },
   { upper: 'Ι', lower: 'ι', name: 'Iota', latin: 'I', sound: 'i', example: 'Ἰησοῦς' },
   { upper: 'Κ', lower: 'κ', name: 'Kappa', latin: 'K', sound: 'k', example: 'καί' },
   { upper: 'Λ', lower: 'λ', name: 'Lambda', latin: 'L', sound: 'l', example: 'λόγος' },
   { upper: 'Μ', lower: 'μ', name: 'Mu', latin: 'M', sound: 'm', example: 'μαθητής' },
   { upper: 'Ν', lower: 'ν', name: 'Nu', latin: 'N', sound: 'n', example: 'νόμος' },
   { upper: 'Ξ', lower: 'ξ', name: 'Xi', latin: 'X', sound: 'ks', example: 'ξύλον' },
-  { upper: 'Ο', lower: 'ο', name: 'Omicron', latin: 'O', sound: 'o', example: 'ὄνομα' },
+  { upper: 'Ο', lower: 'ο', name: 'Omicron', latin: 'O', sound: 'short o', example: 'ὄνομα' },
   { upper: 'Π', lower: 'π', name: 'Pi', latin: 'P', sound: 'p', example: 'πατήρ' },
-  { upper: 'Ρ', lower: 'ρ', name: 'Rho', latin: 'R', sound: 'r', example: 'ῥῆμα' },
+  { upper: 'Ρ', lower: 'ρ', name: 'Rho', latin: 'R', sound: 'r; initial rho may carry a rough breathing mark', example: 'ῥῆμα' },
   { upper: 'Σ', lower: 'σ / ς', name: 'Sigma', latin: 'S', sound: 's', example: 'σωτηρία' },
   { upper: 'Τ', lower: 'τ', name: 'Tau', latin: 'T', sound: 't', example: 'τόπος' },
-  { upper: 'Υ', lower: 'υ', name: 'Upsilon', latin: 'Y', sound: 'ü / u (varies by period)', example: 'υἱός' },
-  { upper: 'Φ', lower: 'φ', name: 'Phi', latin: 'Ph', sound: 'ph (aspirated p in reconstructed pronunciation)', example: 'φῶς' },
-  { upper: 'Χ', lower: 'χ', name: 'Chi', latin: 'Ch', sound: 'kh (aspirated k in reconstructed pronunciation)', example: 'Χριστός' },
+  { upper: 'Υ', lower: 'υ', name: 'Upsilon', latin: 'Y', sound: 'ü in an earlier reconstructed system; later Koine pronunciation changed', example: 'υἱός' },
+  { upper: 'Φ', lower: 'φ', name: 'Phi', latin: 'Ph', sound: 'aspirated p in an early reconstructed system; later a fricative', example: 'φῶς' },
+  { upper: 'Χ', lower: 'χ', name: 'Chi', latin: 'Ch', sound: 'aspirated k in an early reconstructed system; later a fricative', example: 'Χριστός' },
   { upper: 'Ψ', lower: 'ψ', name: 'Psi', latin: 'Ps', sound: 'ps', example: 'ψυχή' },
-  { upper: 'Ω', lower: 'ω', name: 'Omega', latin: 'Ō', sound: 'ō (long o)', example: 'ὥρα' },
+  { upper: 'Ω', lower: 'ω', name: 'Omega', latin: 'Ō', sound: 'long ō in the classical system; later Koine pronunciation changed', example: 'ὥρα' },
 ];
 
-const shuffleOptions = (correct, index) => {
-  const pool = LETTERS.filter((_, i) => i !== index);
-  const chosen = [pool[(index + 3) % pool.length], pool[(index + 9) % pool.length], pool[(index + 15) % pool.length]];
-  return [correct, ...chosen].sort((a, b) => (LETTERS.indexOf(a) + index) % 4 - (LETTERS.indexOf(b) + index) % 4);
+const shuffle = (items) => {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+};
+
+const getOptions = (correctLetter) => {
+  const distractors = shuffle(
+    LETTERS.filter((letter) => letter.name !== correctLetter.name)
+  ).slice(0, 3);
+  return shuffle([correctLetter, ...distractors]).map((letter) => letter.name);
 };
 
 export default function GreekAlphabetTrainer() {
   const [mode, setMode] = useState('learn');
   const [letterIndex, setLetterIndex] = useState(0);
+  const [questionOrder, setQuestionOrder] = useState([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedName, setSelectedName] = useState(null);
   const [score, setScore] = useState(0);
   const [answered, setAnswered] = useState(false);
+  const [completed, setCompleted] = useState(false);
 
   const current = LETTERS[letterIndex];
-  const question = LETTERS[questionIndex];
+  const question = questionOrder.length ? questionOrder[questionIndex] : null;
   const options = useMemo(
-    () => shuffleOptions(question, questionIndex).map((item) => item.name),
-    [questionIndex]
+    () => (question ? getOptions(question) : []),
+    [question]
   );
 
   const startPractice = () => {
-    setMode('practice');
+    setQuestionOrder(shuffle(LETTERS));
     setQuestionIndex(0);
     setSelectedName(null);
     setScore(0);
     setAnswered(false);
+    setCompleted(false);
+    setMode('practice');
   };
 
   const chooseAnswer = (name) => {
-    if (answered) return;
+    if (answered || completed || !question) return;
     setSelectedName(name);
     setAnswered(true);
     if (name === question.name) setScore((value) => value + 1);
   };
 
   const nextQuestion = () => {
-    setQuestionIndex((value) => (value + 1) % LETTERS.length);
+    if (!answered) return;
+    if (questionIndex === questionOrder.length - 1) {
+      setCompleted(true);
+      return;
+    }
+    setQuestionIndex((value) => value + 1);
     setSelectedName(null);
     setAnswered(false);
   };
+
+  const progress = questionOrder.length
+    ? Math.round(((questionIndex + (answered ? 1 : 0)) / questionOrder.length) * 100)
+    : 0;
 
   return (
     <View style={styles.container}>
@@ -114,7 +137,7 @@ export default function GreekAlphabetTrainer() {
       </View>
 
       {mode === 'learn' ? (
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled>
           <View style={styles.letterCard}>
             <Text style={styles.counter}>LETTER {letterIndex + 1} OF 24</Text>
             <View style={styles.glyphRow}>
@@ -130,7 +153,12 @@ export default function GreekAlphabetTrainer() {
             </View>
             {current.name === 'Sigma' ? (
               <Text style={styles.note}>
-                Sigma has two lowercase forms: σ at the beginning or middle of a word, and ς at the end.
+                Sigma has two lowercase forms: σ at the beginning or middle of a word, and ς at the end. They are forms of the same letter.
+              </Text>
+            ) : null}
+            {current.name === 'Rho' ? (
+              <Text style={styles.note}>
+                At the beginning of a word, rho commonly takes a rough breathing mark, as in ῥῆμα. The mark is not a separate letter.
               </Text>
             ) : null}
             <View style={styles.controls}>
@@ -165,10 +193,36 @@ export default function GreekAlphabetTrainer() {
               </Pressable>
             ))}
           </View>
+          <Text style={styles.note}>
+            Sound descriptions are introductory approximations, not a single universal pronunciation rule. Koine Greek pronunciation changed across time and place.
+          </Text>
         </ScrollView>
-      ) : (
+      ) : completed ? (
+        <View style={styles.practiceCard}>
+          <Text style={styles.counter}>PRACTICE COMPLETE</Text>
+          <Text style={styles.resultScore}>{score} / 24</Text>
+          <Text style={styles.resultTitle}>
+            {score === 24 ? 'Excellent work!' : score >= 18 ? 'Good progress!' : 'Keep practising!'}
+          </Text>
+          <Text style={styles.detail}>
+            You correctly identified {score} of the 24 letters ({Math.round((score / 24) * 100)}%).
+          </Text>
+          <Text style={styles.note}>
+            Review the letters you found difficult, then try another shuffled round.
+          </Text>
+          <Pressable onPress={startPractice} style={styles.primaryButton}>
+            <Text style={styles.primaryButtonText}>Practise again</Text>
+          </Pressable>
+          <Pressable onPress={() => setMode('learn')} style={styles.secondaryButton}>
+            <Text style={styles.secondaryButtonText}>Review letters</Text>
+          </Pressable>
+        </View>
+      ) : question ? (
         <View style={styles.practiceCard}>
           <Text style={styles.counter}>QUESTION {questionIndex + 1} OF 24</Text>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: progress + '%' }]} />
+          </View>
           <Text style={styles.questionPrompt}>Choose the correct name for this letter:</Text>
           <Text style={styles.questionGlyph}>{question.lower.split(' / ')[0]}</Text>
           <View style={styles.options}>
@@ -199,21 +253,23 @@ export default function GreekAlphabetTrainer() {
             </Text>
           ) : null}
           <View style={styles.scoreRow}>
-            <Text style={styles.detail}>Correct answers: {score}</Text>
-            <Text style={styles.detail}>Attempted: {questionIndex + (answered ? 1 : 0)}</Text>
+            <Text style={styles.detail}>Correct: {score}</Text>
+            <Text style={styles.detail}>Answered: {questionIndex + (answered ? 1 : 0)} / 24</Text>
           </View>
           <Pressable
             disabled={!answered}
             onPress={nextQuestion}
             style={[styles.primaryButton, !answered && styles.disabledButton]}
           >
-            <Text style={styles.primaryButtonText}>Next question</Text>
+            <Text style={styles.primaryButtonText}>
+              {questionIndex === 23 ? 'See results' : 'Next question'}
+            </Text>
           </Pressable>
           <Text style={styles.note}>
-            Pronunciation guidance is approximate. Koine Greek pronunciation changed over time, and teaching conventions differ.
+            This practice round presents each letter once. Your score is shown when all 24 questions are complete.
           </Text>
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -240,9 +296,9 @@ const styles = StyleSheet.create({
   exampleWord: { color: COLORS.burgundy, fontSize: 25, marginTop: 5 },
   note: { color: COLORS.muted, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 14 },
   controls: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 18 },
-  primaryButton: { flex: 1, backgroundColor: COLORS.burgundy, borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginTop: 12 },
+  primaryButton: { width: '100%', backgroundColor: COLORS.burgundy, borderRadius: 10, paddingVertical: 13, paddingHorizontal: 14, alignItems: 'center', marginTop: 12 },
   primaryButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
-  secondaryButton: { flex: 1, borderColor: COLORS.burgundy, borderWidth: 1, borderRadius: 10, paddingVertical: 13, alignItems: 'center', marginTop: 12 },
+  secondaryButton: { width: '100%', borderColor: COLORS.burgundy, borderWidth: 1, borderRadius: 10, paddingVertical: 13, paddingHorizontal: 14, alignItems: 'center', marginTop: 12 },
   secondaryButtonText: { color: COLORS.burgundy, fontWeight: '800', fontSize: 13 },
   gridHeading: { color: COLORS.burgundy, fontSize: 16, fontWeight: '800', marginTop: 18, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -253,6 +309,8 @@ const styles = StyleSheet.create({
   gridName: { color: COLORS.muted, fontSize: 9, marginTop: 2 },
   gridNameActive: { color: '#FFFFFF' },
   practiceCard: { backgroundColor: COLORS.surface, borderRadius: 16, padding: 18, alignItems: 'center' },
+  progressTrack: { width: '100%', height: 6, backgroundColor: '#E8DFD2', borderRadius: 5, overflow: 'hidden', marginTop: 12 },
+  progressFill: { height: 6, backgroundColor: COLORS.gold, borderRadius: 5 },
   questionPrompt: { color: COLORS.ink, fontSize: 15, fontWeight: '700', textAlign: 'center', marginTop: 18 },
   questionGlyph: { color: COLORS.burgundy, fontSize: 76, marginVertical: 12 },
   options: { width: '100%', gap: 9 },
@@ -260,9 +318,11 @@ const styles = StyleSheet.create({
   optionCorrect: { borderColor: COLORS.correct, backgroundColor: '#E6F2E9' },
   optionIncorrect: { borderColor: COLORS.incorrect, backgroundColor: '#F8E8E6' },
   optionText: { color: COLORS.ink, fontWeight: '700', fontSize: 14 },
-  feedback: { fontSize: 13, fontWeight: '800', marginTop: 14 },
+  feedback: { fontSize: 13, fontWeight: '800', marginTop: 14, textAlign: 'center' },
   good: { color: COLORS.correct },
   bad: { color: COLORS.incorrect },
   scoreRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 8 },
+  resultScore: { color: COLORS.burgundy, fontSize: 42, fontWeight: '900', marginTop: 18 },
+  resultTitle: { color: COLORS.ink, fontSize: 20, fontWeight: '800', marginTop: 8 },
   disabledButton: { opacity: 0.4 },
 });

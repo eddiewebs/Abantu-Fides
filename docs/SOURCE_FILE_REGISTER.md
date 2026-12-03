@@ -63,4 +63,20 @@ For each future code change, add an entry using this structure:
 - Change made:
 - Validation performed:
 - Git commit:
-\n\n### 2026-12-03 — components/GreekAlphabetTrainer.js\n- Purpose: Interactive Koine Greek alphabet reference and practice component for B01.\n- Exports / important functions: Default `GreekAlphabetTrainer`; 24-letter data, letter explorer, 24-question shuffled quiz, answer feedback, completion score, restart.\n- Dependencies / interfaces: React hooks and React Native View, Text, Pressable, ScrollView, StyleSheet; self-contained palette; no props required.\n- Change made: Reworked practice into one finite round containing every letter once; added results/retry state; improved pronunciation caveats and notes for sigma/rho; corrected navigation button sizing.\n- Validation performed: Source reviewed and GitHub commit verified. Runtime rendering in Expo Snack has not yet been tested after this update.\n- Git commit: `85d71c0868f965c0018a323250383cc5fa93c5d9` (with preceding feature commit `d24775d538b44f87c22ea420baac21d6a9b118c0`).\n
+
+
+### 2026-12-03 — components/GreekAlphabetTrainer.js
+- Purpose: Interactive Koine Greek alphabet reference and practice component for B01.
+- Exports / important functions: Default `GreekAlphabetTrainer`; 24-letter data, letter explorer, finite 24-question practice round, answer feedback, completion score, restart.
+- Dependencies / interfaces: React hooks and React Native components; self-contained palette; no props required.
+- Change made: Improved the finite practice round, results/retry state, pronunciation caveats, sigma/rho notes, and button sizing.
+- Validation performed: Source fetched from GitHub after commit and reviewed. Expo Snack runtime integration has not been tested.
+- Git commit: `85d71c0868f965c0018a323250383cc5fa93c5d9`.
+
+### 2026-12-03 — curriculum/koineGreekB02.js
+- Purpose: Standalone six-lesson Koine Greek B02 curriculum covering the article, noun declensions, adjectives, pronouns, and prepositions.
+- Exports / important functions: Named and default export `KOINE_GREEK_B02`.
+- Dependencies / interfaces: Plain JavaScript data module; no React or React Native dependencies. Lessons include objectives, teaching sections, examples, and multiple-choice questions with answers and explanations.
+- Change made: Added a structured, content-first B02 module designed to be integrated after the existing B01 pathway is safely backed up.
+- Validation performed: GitHub fetch confirmed the committed file, six lesson IDs, and complete export. Runtime integration and specialist academic review remain outstanding.
+- Git commit: `475f654abbb0db35bb374cc64b00c8de4e5887aa`.

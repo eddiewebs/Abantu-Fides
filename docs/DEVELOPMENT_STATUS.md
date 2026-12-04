@@ -51,3 +51,15 @@ Date: 2026-12-04
 - Existing Lesson 6 questions, objective, progress logic, and B02 storage key were preserved.
 - Updated source: `Screens/KoineGreekB02Screen.js`.
 - GitHub source commit: `3fbb2bc2c02d1244e43aca90550777f58f44ce36`.
+
+## 2026-12-04 — Complete B02 curriculum revision
+
+- Reworked the teaching sections, Greek examples and academic notes across all nine Koine Greek B02 lessons.
+- Preserved the existing first five comprehensive-assessment questions and added five questions to improve coverage of dative recipients, vocative direct address, adjective predicate position, neuter case forms, and contextual grammatical analysis.
+- Verified all nine lesson IDs are present and all 34 assessment/knowledge-check answer indexes fall within their option lists.
+- Preserved the B02 AsyncStorage key: `ABANTU_FIDES_KOINE_B02_PROGRESS`.
+- Existing answer selections are retained. Completion flags are revalidated against the current question set when progress loads, so the expanded final assessment cannot remain falsely marked complete.
+- Existing screen navigation, theme integration, lesson completion flow and UI architecture were retained.
+- Updated source: `Screens/KoineGreekB02Screen.js`.
+- Source revision commit: `ee8d770eee429520f4c96410a6dac4f43338d1d9`; assessment separator correction: `cf819203280e458121dd42d50c835372779dd479`.
+- This source has passed structural checks for nine lessons, 34 questions and valid answer indexes. It still requires testing in Expo Snack before being treated as runtime-verified.

@@ -35,3 +35,11 @@ Date: 2026-12-04
 - Commit verified current source files after each stable milestone.
 - Never overwrite existing repository files without fetching their current contents/SHA first.
 - Treat Expo Snack as the live working app until all source files are mirrored and verified in GitHub.
+
+## 2026-12-04 — B02 Lesson 5 examples clarified
+
+- User confirmed the Lesson 5 examples update in the Expo Snack working app.
+- Expanded the examples to label nominative and genitive singular forms, identify the genitive nouns in contextual phrases, and include κύριε as a vocative direct-address example.
+- Updated source: `Screens/KoineGreekB02Screen.js`.
+- GitHub source commit: `9a0cfa16e71fc99c2dd48fabb3ae4651d13bc563`.
+- B02 progress storage key remains `ABANTU_FIDES_KOINE_B02_PROGRESS`; no progress data or lesson questions were changed.

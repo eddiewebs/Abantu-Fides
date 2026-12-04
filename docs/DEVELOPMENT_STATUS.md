@@ -8,16 +8,18 @@ Date: 2026-12-04
 - B02 navigation: LearnScreen opens the dashboard; B02 card opens B02; B02 back navigation returns to dashboard. User confirmed the B02 journey works.
 - B01 navigation remains available.
 
-## Source preservation
+## Source recovery and preservation
 - GitHub repository: https://github.com/eddiewebs/Abantu-Fides
-- B02 source is committed at Screens/KoineGreekB02Screen.js.
-- App.js has existing commits in repository.
-- Important: the current working versions of Screens/LanguageDashboardScreen.js and Screens/LearnScreen.js are not yet present in GitHub. The earlier dashboard source was shared in chat and patched by the user; the exact final Snack versions have not been independently retrieved. Do not claim these two files are backed up until their exact current source is committed.
+- Screens/LearnScreen.js has now been created from the latest sent email (4 Dec 2026, 18:30 UTC). It contains the working dashboard, B01 and B02 navigation callbacks.
+- Screens/LanguagePathwayScreen.js has been updated from the latest sent email (4 Dec 2026, 18:31 UTC), including the B01 AsyncStorage progress key.
+- Screens/KoineGreekB02Screen.js already exactly matched the recovered sent email (4 Dec 2026, 18:02 UTC); its source is committed.
+- App.js already exists in GitHub and was left unchanged.
+- Important: Screens/LanguageDashboardScreen.js is still missing from the repository and was not found as a standalone source in the sent-email search. Do not invent or claim it is backed up until recovered/reconstructed and checked.
 - The repository is not yet a complete mirror of the Expo Snack project. Theme and several active screen files remain to be mirrored.
 - Memory stores project decisions and checkpoints, not guaranteed verbatim source code.
 
 ## Current stable milestone
-- Koine Greek B01 and B02 are both accessible through the language dashboard.
+- Koine Greek B01 and B02 are both accessible through the language dashboard in the user's working Snack app.
 - B02 has its own AsyncStorage key: ABANTU_FIDES_KOINE_B02_PROGRESS.
 - B01 progress remains under ABANTU_FIDES_KOINE_B01_PROGRESS.
 - Do not reset either course's saved progress.

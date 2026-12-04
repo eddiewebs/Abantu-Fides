@@ -457,7 +457,7 @@ cases, adjectives and basic sentence construction.',
         options: ['Word', 'Child', 'Good', 'Writing'],
         answer: 2,
         explanation: 'ἀγαθός means good.',
-      },,
+      },
       {
         prompt: 'In ὁ διδάσκαλος δίδωσιν τὸ βιβλίον τῷ μαθητῇ, which word is the dative recipient?',
         options: ['ὁ διδάσκαλος', 'τὸ βιβλίον', 'τῷ μαθητῇ', 'δίδωσιν'],

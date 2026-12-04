@@ -89,3 +89,12 @@ For each future code change, add an entry using this structure:
 - Change made: Preserved the supplied Koine Greek B01-L01 content and screen structure; connected the six B02 lessons by adapting curriculum data to the screen's quiz format; embedded the alphabet trainer in B01-L01; added required-answer validation and post-submission explanations. B03/B04 remain placeholders; Hebrew and Aramaic remain marked unavailable.
 - Validation performed: Committed file fetched back from GitHub and checked for both imports, B01-L01, B02 mapping, answer validation, explanation rendering, and default export. Expo Snack runtime integration has not yet been tested.
 - Git commit: `ea85de953bbe11f4ef8ee7dfa6bae82c905c8785`.
+
+
+### 2026-12-04 — components/GreekAlphabetTrainer.js
+- Purpose: Interactive Koine Greek alphabet reference and practice component for B01.
+- Exports / important functions: Default `GreekAlphabetTrainer`; 24-letter explorer and practice quiz.
+- Dependencies / interfaces: React hooks and React Native components; self-contained styles.
+- Change made: Removed an accidentally stored literal escaped newline from the StyleSheet declaration that would cause a JavaScript syntax error.
+- Validation performed: Fetched the corrected file from GitHub and confirmed the malformed literal fragment is absent. Expo Snack runtime testing is still required.
+- Git commit: `cf58db1c93e22b13595fa537dbb7122a4704481a`.

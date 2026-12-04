@@ -1,0 +1,1239 @@
+import React, { useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
+
+import { useTheme } from '../theme/ThemeContext';
+import { FONTS } from '../theme/colors';
+
+const PROGRESS_STORAGE_KEY = 'ABANTU_FIDES_KOINE_B02_PROGRESS';
+
+const LESSONS = [
+  {
+    id: 1,
+    title: 'Greek Nouns and Gender',
+    subtitle: 'Understanding nouns and grammatical gender',
+    objective:
+      'Identify Greek nouns and understand grammatical gender, number and
+the dictionary form of a noun.',
+    sections: [
+      {
+        heading: '1. What is a noun?',
+        body:
+          'A noun names a person, place, thing, or concept. In Koine Greek,
+nouns have grammatical gender, number and case. These features affect the
+form a noun takes in a sentence.',
+      },
+      {
+        heading: '2. The three grammatical genders',
+        body:
+          'Greek nouns are masculine (ἀρσενικόν), feminine (θηλυκόν), or
+neuter (οὐδέτερον). Grammatical gender is a feature of the word; it does
+not always indicate the biological sex of the person or thing.',
+      },
+      {
+        heading: '3. Number',
+        body:
+          'Greek nouns can be singular or plural. The form of a noun
+changes to show how it functions and whether it refers to one or more than
+one.',
+      },
+    ],
+    examples: [
+      'ὁ λόγος — the word (masculine)',
+      'ἡ γραφή — the writing / Scripture (feminine)',
+      'τὸ τέκνον — the child (neuter)',
+      'οἱ λόγοι — the words (masculine plural)',
+    ],
+    note:
+      'Learn each noun together with its article and its genitive form when
+studying vocabulary. This helps identify its gender and declension.',
+    questions: [
+      {
+        prompt: 'How many grammatical genders does Koine Greek have?',
+        options: ['Two', 'Three', 'Four', 'Five'],
+        answer: 1,
+        explanation: 'Greek nouns have masculine, feminine and neuter
+gender.',
+      },
+      {
+        prompt: 'What is the grammatical gender of λόγος?',
+        options: ['Feminine', 'Neuter', 'Masculine'],
+        answer: 2,
+        explanation: 'λόγος is masculine, as shown by ὁ λόγος.',
+      },
+      {
+        prompt: 'Does grammatical gender always indicate biological sex?',
+        options: ['Yes', 'No'],
+        answer: 1,
+        explanation: 'Grammatical gender is a grammatical category, not
+necessarily biological sex.',
+      },
+    ],
+  },
+  {
+    id: 2,
+    title: 'The Definite Article',
+    subtitle: 'Learning ὁ, ἡ and τό',
+    objective:
+      'Recognise the Greek definite article and understand how it agrees
+with nouns in gender, number and case.',
+    sections: [
+      {
+        heading: '1. The definite article',
+        body:
+          'The Greek definite article commonly corresponds to English
+“the”. Unlike English, Greek articles change form according to gender,
+number and case.',
+      },
+      {
+        heading: '2. The three nominative singular forms',
+        body:
+          'The masculine nominative singular article is ὁ, the feminine is
+ἡ, and the neuter is τό. These forms are commonly learned together.',
+      },
+      {
+        heading: '3. Agreement',
+        body:
+          'An article agrees with its noun in gender, number and case. For
+example, ὁ λόγος is masculine singular, while ἡ γραφή is feminine singular.'
+,
+      },
+    ],
+    examples: [
+      'ὁ λόγος — the word',
+      'ἡ γραφή — the writing',
+      'τὸ τέκνον — the child',
+      'οἱ λόγοι — the words',
+      'αἱ γραφαί — the writings',
+      'τὰ τέκνα — the children',
+    ],
+    note:
+      'The article is an important clue when identifying the grammatical
+form of a noun. Do not assume that every noun ending reveals its gender by
+itself.',
+    questions: [
+      {
+        prompt: 'Which is the masculine nominative singular article?',
+        options: ['ἡ', 'ὁ', 'τό', 'αἱ'],
+        answer: 1,
+        explanation: 'ὁ is the masculine nominative singular article.',
+      },
+      {
+        prompt: 'Which article appears with γραφή in the nominative
+singular?',
+        options: ['ὁ', 'τό', 'ἡ', 'οἱ'],
+        answer: 2,
+        explanation: 'ἡ γραφή is feminine singular.',
+      },
+      {
+        prompt: 'What must an article agree with?',
+        options: [
+          'Only the meaning',
+          'Gender, number and case',
+          'Only the spelling',
+          'The English translation',
+        ],
+        answer: 1,
+        explanation: 'The article agrees with its noun in gender, number
+and case.',
+      },
+    ],
+  },
+  {
+    id: 3,
+    title: 'First Declension Nouns',
+    subtitle: 'Recognising common feminine noun patterns',
+    objective:
+      'Recognise common first-declension noun forms and understand how
+their endings change.',
+    sections: [
+      {
+        heading: '1. What is a declension?',
+        body:
+          'A declension is a pattern by which a noun changes its ending
+according to case and number. Greek nouns are commonly grouped into first,
+second and third declensions.',
+      },
+      {
+        heading: '2. First declension',
+        body:
+          'Many first-declension nouns are feminine and have nominative
+singular endings in -α or -η. Their genitive singular commonly ends in -ας
+or -ης, although patterns vary.',
+      },
+      {
+        heading: '3. Example: γραφή',
+        body:
+          'The noun γραφή (“writing” or “Scripture”) is a feminine
+first-declension noun. Its forms include ἡ γραφή in the nominative singular
+and τῆς γραφῆς in the genitive singular.',
+      },
+    ],
+    examples: [
+      'ἡ γραφή — the writing (nominative singular)',
+      'τῆς γραφῆς — of the writing (genitive singular)',
+      'τῇ γραφῇ — to / for the writing (dative singular)',
+      'τὴν γραφήν — the writing (accusative singular)',
+      'αἱ γραφαί — the writings (nominative plural)',
+    ],
+    note:
+      'First declension is not one completely uniform pattern. Pay
+attention to the noun’s full paradigm and its gender rather than memorising
+only one ending.',
+    questions: [
+      {
+        prompt: 'Which noun is a common first-declension example?',
+        options: ['λόγος', 'γραφή', 'τέκνον', 'ἔργον'],
+        answer: 1,
+        explanation: 'γραφή is a feminine first-declension noun.',
+      },
+      {
+        prompt: 'What is the genitive singular of γραφή?',
+        options: ['γραφῇ', 'γραφήν', 'γραφῆς', 'γραφαί'],
+        answer: 2,
+        explanation: 'The genitive singular is γραφῆς.',
+      },
+      {
+        prompt: 'What does a declension describe?',
+        options: [
+          'How nouns change their forms',
+          'How verbs express tense',
+          'How accents are written',
+          'How Greek letters are named',
+        ],
+        answer: 0,
+        explanation: 'Declension describes the changing forms of nouns and
+related words.',
+      },
+    ],
+  },
+  {
+    id: 4,
+    title: 'Second Declension Nouns',
+    subtitle: 'Learning -ος and -ον noun patterns',
+    objective:
+      'Identify common second-declension masculine and neuter nouns and
+recognise their case endings.',
+    sections: [
+      {
+        heading: '1. Second-declension patterns',
+        body:
+          'Many masculine second-declension nouns have nominative singular
+endings in -ος. Many neuter second-declension nouns have nominative
+singular endings in -ον.',
+      },
+      {
+        heading: '2. Masculine example: λόγος',
+        body:
+          'λόγος (“word”) is a masculine second-declension noun. Its
+nominative singular is ὁ λόγος and its genitive singular is τοῦ λόγου.',
+      },
+      {
+        heading: '3. Neuter example: τέκνον',
+        body:
+          'τέκνον (“child”) is a neuter second-declension noun. Neuter
+nouns have the same form in the nominative and accusative within the same
+number.',
+      },
+    ],
+    examples: [
+      'ὁ λόγος — the word',
+      'τοῦ λόγου — of the word',
+      'τῷ λόγῳ — to / for the word',
+      'τὸν λόγον — the word (direct object)',
+      'τὸ τέκνον — the child',
+      'τὰ τέκνα — the children',
+    ],
+    note:
+      'A useful rule for neuter nouns: nominative and accusative forms are
+identical in both singular and plural. The neuter plural nominative and
+accusative commonly ends in -α.',
+    questions: [
+      {
+        prompt: 'Which ending commonly identifies a masculine
+second-declension nominative singular noun?',
+        options: ['-ος', '-η', '-αι', '-ων'],
+        answer: 0,
+        explanation: 'Many masculine second-declension nouns end in -ος.',
+      },
+      {
+        prompt: 'What is the genitive singular of λόγος?',
+        options: ['λόγῳ', 'λόγον', 'λόγου', 'λόγοι'],
+        answer: 2,
+        explanation: 'The genitive singular is λόγου.',
+      },
+      {
+        prompt: 'What is a characteristic of neuter nouns?',
+        options: [
+          'They have no plural',
+          'Nominative and accusative forms are identical',
+          'They are always feminine',
+          'They never use articles',
+        ],
+        answer: 1,
+        explanation: 'Neuter nominative and accusative forms are identical
+in the same number.',
+      },
+    ],
+  },
+  {
+    id: 5,
+    title: 'The Nominative and Genitive Cases',
+    subtitle: 'Understanding subjects and relationships',
+    objective:
+      'Identify the nominative and genitive cases and explain their common
+functions.',
+    sections: [
+      {
+        heading: '1. What is grammatical case?',
+        body:
+          'Case indicates how a noun, pronoun or article functions in a
+sentence. Greek uses case endings and agreement to show grammatical
+relationships.',
+      },
+      {
+        heading: '2. The nominative case',
+        body:
+          'The nominative commonly marks the subject of a sentence and is
+also used for predicate nominatives with linking verbs. In ὁ λόγος ἐστὶν
+ἀληθής, ὁ λόγος is the subject.',
+      },
+      {
+        heading: '3. The genitive case',
+        body:
+          'The genitive commonly expresses possession, source, relationship
+or other associations. Its precise meaning depends on the construction and
+context.',
+      },
+    ],
+    examples: [
+      'ὁ λόγος — the word (nominative)',
+      'τοῦ λόγου — of the word (genitive)',
+      'ἡ φωνὴ τοῦ θεοῦ — the voice of God',
+      'ὁ δοῦλος τοῦ κυρίου — the servant of the Lord',
+    ],
+    note:
+      'Do not translate every genitive with “of” automatically. Greek
+genitives have several uses, and context determines the best
+interpretation.',
+    questions: [
+      {
+        prompt: 'Which case commonly marks the subject?',
+        options: ['Genitive', 'Dative', 'Nominative', 'Accusative'],
+        answer: 2,
+        explanation: 'The nominative commonly marks the subject.',
+      },
+      {
+        prompt: 'Which case commonly expresses possession or relationship?',
+        options: ['Genitive', 'Nominative', 'Accusative', 'Vocative'],
+        answer: 0,
+        explanation: 'The genitive commonly expresses possession and other
+relationships.',
+      },
+      {
+        prompt: 'What is the case of τοῦ λόγου?',
+        options: ['Nominative', 'Genitive', 'Dative', 'Accusative'],
+        answer: 1,
+        explanation: 'τοῦ λόγου is genitive singular.',
+      },
+    ],
+  },
+  {
+    id: 6,
+    title: 'The Dative and Accusative Cases',
+    subtitle: 'Recognising recipients and direct objects',
+    objective:
+      'Understand common uses of the dative and accusative cases in Koine
+Greek.',
+    sections: [
+      {
+        heading: '1. The dative case',
+        body:
+          'The dative commonly expresses an indirect object, means or
+instrument, and certain relationships of location or reference. Its
+function depends on the construction.',
+      },
+      {
+        heading: '2. The accusative case',
+        body:
+          'The accusative commonly marks the direct object of a verb. It
+can also express extent, direction or other functions in particular
+constructions.',
+      },
+      {
+        heading: '3. Reading the sentence',
+        body:
+          'Look at the noun ending, its article, the verb and the
+surrounding words. These clues help identify whether a noun is functioning
+as an indirect object, direct object or in another role.',
+      },
+    ],
+    examples: [
+      'τῷ θεῷ — to / for God (dative)',
+      'τῷ λόγῳ — by / with the word (possible dative use)',
+      'τὸν λόγον — the word (accusative)',
+      'βλέπω τὸν ἄνθρωπον — I see the person',
+    ],
+    note:
+      'The dative has several uses, and some constructions are translated
+differently in English. Learn the grammatical function before choosing an
+English translation.',
+    questions: [
+      {
+        prompt: 'Which case commonly marks an indirect object?',
+        options: ['Nominative', 'Dative', 'Genitive', 'Vocative'],
+        answer: 1,
+        explanation: 'The dative commonly marks an indirect object.',
+      },
+      {
+        prompt: 'Which case commonly marks a direct object?',
+        options: ['Accusative', 'Nominative', 'Genitive', 'Dative'],
+        answer: 0,
+        explanation: 'The accusative commonly marks the direct object.',
+      },
+      {
+        prompt: 'What is the case of τῷ θεῷ?',
+        options: ['Nominative', 'Genitive', 'Dative', 'Accusative'],
+        answer: 2,
+        explanation: 'τῷ θεῷ is dative singular.',
+      },
+    ],
+  },
+  {
+    id: 7,
+    title: 'Greek Adjectives',
+    subtitle: 'Describing nouns through agreement',
+    objective:
+      'Recognise adjectives and understand their agreement with nouns in
+gender, number and case.',
+    sections: [
+      {
+        heading: '1. What is an adjective?',
+        body:
+          'An adjective describes or identifies a noun. Examples include
+good, true, holy and great. Greek adjectives change their forms to agree
+with the nouns they modify.',
+      },
+      {
+        heading: '2. Agreement',
+        body:
+          'An adjective normally agrees with its noun in gender, number and
+case. The adjective does not have to share the same ending as the noun, but
+it must match these grammatical features.',
+      },
+      {
+        heading: '3. Attributive and predicate positions',
+        body:
+          'An adjective may appear in an attributive construction, directly
+describing a noun, or in a predicate construction, making a statement about
+the noun. The article often helps identify the construction.',
+      },
+    ],
+    examples: [
+      'ὁ ἀγαθὸς λόγος — the good word',
+      'ἡ ἀγαθὴ γραφή — the good writing',
+      'τὸ ἀγαθὸν τέκνον — the good child',
+      'ὁ θεὸς ἀγαθός ἐστιν — God is good',
+    ],
+    note:
+      'The adjective ἀγαθός means good. Its form changes to agree with
+masculine, feminine or neuter nouns and with the relevant case and number.',
+    questions: [
+      {
+        prompt: 'What does an adjective do?',
+        options: [
+          'Describes a noun',
+          'Names a verb tense',
+          'Marks punctuation',
+          'Replaces every article',
+        ],
+        answer: 0,
+        explanation: 'An adjective describes or identifies a noun.',
+      },
+      {
+        prompt: 'An adjective normally agrees with its noun in which
+features?',
+        options: [
+          'Tense and voice',
+          'Gender, number and case',
+          'Person and mood',
+          'Spelling and accent only',
+        ],
+        answer: 1,
+        explanation: 'Adjectives normally agree with nouns in gender,
+number and case.',
+      },
+      {
+        prompt: 'What does ἀγαθός mean?',
+        options: ['Holy', 'Word', 'Good', 'Child'],
+        answer: 2,
+        explanation: 'ἀγαθός means good.',
+      },
+    ],
+  },
+  {
+    id: 8,
+    title: 'Basic Sentence Construction',
+    subtitle: 'Putting nouns and grammar together',
+    objective:
+      'Analyse simple Koine Greek sentences using articles, nouns, cases
+and adjectives.',
+    sections: [
+      {
+        heading: '1. Word order',
+        body:
+          'Greek word order is more flexible than English because
+grammatical endings help show the role of words. Nevertheless, word order
+can still contribute emphasis and style.',
+      },
+      {
+        heading: '2. Identify the subject and object',
+        body:
+          'Find the verb, then identify the nominative subject and any
+accusative direct object. Check the article and noun endings rather than
+relying only on word position.',
+      },
+      {
+        heading: '3. Build meaning',
+        body:
+          'Read the sentence in small steps. Identify each word, determine
+its grammatical form, observe how the words relate, and then produce a
+clear translation.',
+      },
+    ],
+    examples: [
+      'ὁ ἄνθρωπος βλέπει τὸν λόγον. — The person sees the word.',
+      'ὁ θεὸς ἀγαθός ἐστιν. — God is good.',
+      'ἡ γραφὴ ἀληθής ἐστιν. — The writing is true.',
+    ],
+    note:
+      'These examples are introductory. A complete translation should
+consider context, word forms and the meaning of the verb, not simply
+translate each word in isolation.',
+    questions: [
+      {
+        prompt: 'In ὁ ἄνθρωπος βλέπει τὸν λόγον, which word is the subject?'
+,
+        options: ['βλέπει', 'τὸν λόγον', 'ὁ ἄνθρωπος', 'λόγον'],
+        answer: 2,
+        explanation: 'ὁ ἄνθρωπος is nominative and functions as the
+subject.',
+      },
+      {
+        prompt: 'In the same sentence, what is the direct object?',
+        options: ['ὁ ἄνθρωπος', 'τὸν λόγον', 'βλέπει', 'ὁ'],
+        answer: 1,
+        explanation: 'τὸν λόγον is accusative and functions as the direct
+object.',
+      },
+      {
+        prompt: 'Why can Greek word order be flexible?',
+        options: [
+          'Greek has no grammar',
+          'Case endings help show grammatical relationships',
+          'Greek has no verbs',
+          'All words mean the same thing',
+        ],
+        answer: 1,
+        explanation: 'Case endings help identify the grammatical role of
+words.',
+      },
+    ],
+  },
+  {
+    id: 9,
+    title: 'B02 Comprehensive Assessment',
+    subtitle: 'Test your elementary Greek knowledge',
+    objective:
+      'Demonstrate understanding of nouns, gender, articles, declensions,
+cases, adjectives and basic sentence construction.',
+    sections: [
+      {
+        heading: '1. Assessment preparation',
+        body:
+          'Review the eight lessons. Practise recognising noun gender,
+article agreement, first and second declension patterns, and the four main
+cases studied in this course.',
+      },
+      {
+        heading: '2. What you should know',
+        body:
+          'You should be able to identify a nominative subject, recognise
+common genitive relationships, identify dative and accusative forms, and
+understand basic adjective agreement.',
+      },
+      {
+        heading: '3. Moving forward',
+        body:
+          'After completing B02, revise any weak areas. The next level will
+build on these skills through more detailed grammar, vocabulary and reading
+practice.',
+      },
+    ],
+    examples: [
+      'Nominative: ὁ λόγος',
+      'Genitive: τοῦ λόγου',
+      'Dative: τῷ λόγῳ',
+      'Accusative: τὸν λόγον',
+      'Adjective: ἀγαθός — good',
+    ],
+    note:
+      'This is an in-app learning assessment. It is not yet a formally
+accredited examination or an official academic qualification.',
+    questions: [
+      {
+        prompt: 'Which case commonly marks the subject?',
+        options: ['Accusative', 'Genitive', 'Nominative', 'Dative'],
+        answer: 2,
+        explanation: 'The nominative commonly marks the subject.',
+      },
+      {
+        prompt: 'Which is the genitive singular of λόγος?',
+        options: ['λόγῳ', 'λόγου', 'λόγον', 'λόγοι'],
+        answer: 1,
+        explanation: 'τοῦ λόγου is the genitive singular.',
+      },
+      {
+        prompt: 'Which article is feminine nominative singular?',
+        options: ['ὁ', 'τό', 'ἡ', 'οἱ'],
+        answer: 2,
+        explanation: 'ἡ is feminine nominative singular.',
+      },
+      {
+        prompt: 'Which case commonly marks a direct object?',
+        options: ['Nominative', 'Accusative', 'Genitive', 'Dative'],
+        answer: 1,
+        explanation: 'The accusative commonly marks a direct object.',
+      },
+      {
+        prompt: 'What does ἀγαθός mean?',
+        options: ['Word', 'Child', 'Good', 'Writing'],
+        answer: 2,
+        explanation: 'ἀγαθός means good.',
+      },
+    ],
+  },
+];
+
+export default function KoineGreekB02Screen({ onBack }) {
+  const { colors } = useTheme();
+
+  const [selectedLesson, setSelectedLesson] = useState(null);
+  const [answers, setAnswers] = useState({});
+  const [completedLessons, setCompletedLessons] = useState([]);
+  const [progressLoaded, setProgressLoaded] = useState(false);
+
+  useEffect(() => {
+    async function loadProgress() {
+      try {
+        const saved = await AsyncStorage.getItem(PROGRESS_STORAGE_KEY);
+
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          setAnswers(parsed.answers || {});
+          setCompletedLessons(parsed.completedLessons || []);
+        }
+      } catch (error) {
+        console.log('B02 progress loading error:', error);
+      } finally {
+        setProgressLoaded(true);
+      }
+    }
+
+    loadProgress();
+  }, []);
+
+  useEffect(() => {
+    if (!progressLoaded) return;
+
+    async function saveProgress() {
+      try {
+        await AsyncStorage.setItem(
+          PROGRESS_STORAGE_KEY,
+          JSON.stringify({ answers, completedLessons })
+        );
+      } catch (error) {
+        console.log('B02 progress saving error:', error);
+      }
+    }
+
+    saveProgress();
+  }, [answers, completedLessons, progressLoaded]);
+
+  const completedCount = completedLessons.length;
+  const progress = Math.round((completedCount / LESSONS.length) * 100);
+
+  const currentLesson = selectedLesson
+    ? LESSONS.find((lesson) => lesson.id === selectedLesson)
+    : null;
+
+  const questionKey = (lessonId, index) => `${lessonId}-${index}`;
+
+  const submitAnswer = (lessonId, questionIndex, optionIndex) => {
+    const key = questionKey(lessonId, questionIndex);
+    setAnswers((previous) => ({ ...previous, [key]: optionIndex }));
+  };
+
+  const lessonIsPassed = (lesson) =>
+    lesson.questions.every(
+      (question, index) =>
+        answers[questionKey(lesson.id, index)] === question.answer
+    );
+
+  const finishLesson = (lesson) => {
+    if (!lessonIsPassed(lesson)) return;
+
+    setCompletedLessons((previous) =>
+      previous.includes(lesson.id) ? previous : [...previous, lesson.id]
+    );
+  };
+
+  const goToLesson = (step) => {
+    if (!currentLesson) return;
+
+    const next = LESSONS.find(
+      (lesson) => lesson.id === currentLesson.id + step
+    );
+
+    setSelectedLesson(next ? next.id : null);
+  };
+
+  const isDark = colors.background === '#211F1E';
+
+  const palette = {
+    background: colors.background || '#F5F0E7',
+    surface: colors.surface || '#FFFCF6',
+    burgundy: colors.burgundy || '#541C2B',
+    gold: colors.gold || '#B18A4A',
+    text: colors.text || (isDark ? '#F5F0E7' : '#292524'),
+    muted: colors.muted || '#77716D',
+    border: colors.border || '#DED5C8',
+    correct: '#287A4B',
+    incorrect: '#B43D3D',
+  };
+
+  const renderHeader = () => (
+    <View style={styles.header}>
+      <TouchableOpacity
+        onPress={() => {
+          if (selectedLesson) setSelectedLesson(null);
+          else if (onBack) onBack();
+        }}
+        style={[styles.backButton, { borderColor: palette.border }]}
+      >
+        <Text style={{ color: palette.burgundy, fontWeight: '600' }}>
+          ← {selectedLesson ? 'All lessons' : 'Back'}
+        </Text>
+      </TouchableOpacity>
+
+      <Text style={[styles.brand, { color: palette.gold }]}>
+        ABANTU FIDES
+      </Text>
+      <Text style={[styles.heading, { color: palette.burgundy }]}>
+        Koine Greek
+      </Text>
+      <Text style={[styles.subtitle, { color: palette.muted }]}>
+        B02 — Elementary Level
+      </Text>
+    </View>
+  );
+
+  const renderProgress = () => (
+    <View
+      style={[
+        styles.progressCard,
+        { backgroundColor: palette.surface, borderColor: palette.border },
+      ]}
+    >
+      <View style={styles.progressTop}>
+        <Text style={[styles.cardTitle, { color: palette.text }]}>
+          Your B02 learning progress
+        </Text>
+        <Text style={[styles.progressPercent, { color: palette.gold }]}>
+          {progress}%
+        </Text>
+      </View>
+
+      <View style={[styles.progressTrack, { backgroundColor: palette.border
+}]}>
+        <View
+          style={[
+            styles.progressFill,
+            { backgroundColor: palette.gold, width: `${progress}%` },
+          ]}
+        />
+      </View>
+
+      <Text style={[styles.smallText, { color: palette.muted }]}>
+        {completedCount} of {LESSONS.length} lessons completed
+      </Text>
+    </View>
+  );
+
+  const renderLessonList = () => (
+    <>
+      <View style={styles.sectionHeading}>
+        <Text style={[styles.sectionTitle, { color: palette.burgundy }]}>
+          B02 Learning Pathway
+        </Text>
+        <Text style={[styles.smallText, { color: palette.muted }]}>
+          All lessons are open. Learn at your own pace.
+        </Text>
+      </View>
+
+      {LESSONS.map((lesson) => {
+        const isCompleted = completedLessons.includes(lesson.id);
+
+        return (
+          <TouchableOpacity
+            key={lesson.id}
+            onPress={() => setSelectedLesson(lesson.id)}
+            style={[
+              styles.lessonCard,
+              { backgroundColor: palette.surface, borderColor:
+palette.border },
+            ]}
+          >
+            <View
+              style={[
+                styles.lessonNumber,
+                { backgroundColor: isCompleted ? palette.correct :
+palette.burgundy },
+              ]}
+            >
+              <Text style={styles.lessonNumberText}>{lesson.id}</Text>
+            </View>
+
+            <View style={styles.lessonDetails}>
+              <Text style={[styles.lessonTitle, { color: palette.text }]}>
+                {lesson.title}
+              </Text>
+              <Text style={[styles.lessonSubtitle, { color: palette.muted
+}]}>
+                {lesson.subtitle}
+              </Text>
+              <Text
+                style={[
+                  styles.lessonStatus,
+                  { color: isCompleted ? palette.correct : palette.gold },
+                ]}
+              >
+                {isCompleted ? 'Completed' : 'Open lesson →'}
+              </Text>
+            </View>
+
+            <Text style={{ color: palette.gold, fontSize: 20 }}>
+              {isCompleted ? '✓' : '›'}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </>
+  );
+
+  const renderLessonContent = () => {
+    if (!currentLesson) return null;
+
+    const allCorrect = lessonIsPassed(currentLesson);
+    const isCompleted = completedLessons.includes(currentLesson.id);
+
+    return (
+      <>
+        <View
+          style={[
+            styles.lessonIntro,
+            { backgroundColor: palette.surface, borderColor: palette.border
+},
+          ]}
+        >
+          <Text style={[styles.lessonLabel, { color: palette.gold }]}>
+            LESSON {currentLesson.id} OF {LESSONS.length}
+          </Text>
+          <Text style={[styles.lessonHeading, { color: palette.burgundy }]}>
+            {currentLesson.title}
+          </Text>
+          <Text style={[styles.lessonSubtitle, { color: palette.muted }]}>
+            {currentLesson.subtitle}
+          </Text>
+          <Text style={[styles.bodyText, { color: palette.text }]}>
+            {currentLesson.objective}
+          </Text>
+        </View>
+
+        {currentLesson.sections.map((section, index) => (
+          <View
+            key={`section-${index}`}
+            style={[
+              styles.contentCard,
+              { backgroundColor: palette.surface, borderColor:
+palette.border },
+            ]}
+          >
+            <Text style={[styles.contentHeading, { color: palette.burgundy
+}]}>
+              {section.heading}
+            </Text>
+            <Text style={[styles.bodyText, { color: palette.text }]}>
+              {section.body}
+            </Text>
+          </View>
+        ))}
+
+        <View
+          style={[
+            styles.contentCard,
+            { backgroundColor: palette.surface, borderColor: palette.border
+},
+          ]}
+        >
+          <Text style={[styles.contentHeading, { color: palette.burgundy
+}]}>
+            Greek examples
+          </Text>
+          {currentLesson.examples.map((example, index) => (
+            <View
+              key={`example-${index}`}
+              style={[styles.exampleRow, { borderBottomColor:
+palette.border }]}
+            >
+              <Text style={[styles.exampleText, { color: palette.text }]}>
+                {example}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View
+          style={[
+            styles.noteCard,
+            { backgroundColor: palette.surface, borderColor: palette.gold },
+          ]}
+        >
+          <Text style={[styles.contentHeading, { color: palette.burgundy
+}]}>
+            Important note
+          </Text>
+          <Text style={[styles.bodyText, { color: palette.text }]}>
+            {currentLesson.note}
+          </Text>
+        </View>
+
+        <Text style={[styles.sectionTitle, { color: palette.burgundy }]}>
+          Knowledge check
+        </Text>
+        <Text style={[styles.smallText, { color: palette.muted }]}>
+          Answer every question correctly to complete this lesson.
+        </Text>
+
+        {currentLesson.questions.map((question, questionIndex) => {
+          const key = questionKey(currentLesson.id, questionIndex);
+          const selectedAnswer = answers[key];
+          const hasAnswered = selectedAnswer !== undefined;
+          const isCorrect = selectedAnswer === question.answer;
+
+          return (
+            <View
+              key={key}
+              style={[
+                styles.questionCard,
+                { backgroundColor: palette.surface, borderColor:
+palette.border },
+              ]}
+            >
+              <Text style={[styles.questionNumber, { color: palette.gold
+}]}>
+                QUESTION {questionIndex + 1}
+              </Text>
+              <Text style={[styles.questionText, { color: palette.text }]}>
+                {question.prompt}
+              </Text>
+
+              {question.options.map((option, optionIndex) => {
+                const isSelected = selectedAnswer === optionIndex;
+                const isRight = optionIndex === question.answer;
+
+                let optionBorder = palette.border;
+                if (hasAnswered && isRight) optionBorder = palette.correct;
+                else if (isSelected && !isCorrect) optionBorder =
+palette.incorrect;
+
+                return (
+                  <TouchableOpacity
+                    key={`${key}-${optionIndex}`}
+                    onPress={() =>
+                      submitAnswer(currentLesson.id, questionIndex,
+optionIndex)
+                    }
+                    style={[
+                      styles.option,
+                      {
+                        borderColor: optionBorder,
+                        backgroundColor: isSelected
+                          ? `${palette.gold}18`
+                          : palette.background,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.optionText, { color: palette.text
+}]}>
+                      {String.fromCharCode(65 + optionIndex)}. {option}
+                    </Text>
+                    {hasAnswered && isRight && (
+                      <Text style={{ color: palette.correct }}>✓</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+
+              {hasAnswered && (
+                <Text
+                  style={[
+                    styles.feedback,
+                    { color: isCorrect ? palette.correct :
+palette.incorrect },
+                  ]}
+                >
+                  {isCorrect ? 'Correct! ' : 'Not quite. '}
+                  {question.explanation}
+                </Text>
+              )}
+            </View>
+          );
+        })}
+
+        <TouchableOpacity
+          disabled={!allCorrect}
+          onPress={() => finishLesson(currentLesson)}
+          style={[
+            styles.primaryButton,
+            { backgroundColor: allCorrect ? palette.burgundy :
+palette.muted },
+          ]}
+        >
+          <Text style={styles.primaryButtonText}>
+            {isCompleted ? 'Lesson completed ✓' : 'Complete lesson'}
+          </Text>
+        </TouchableOpacity>
+
+        {!allCorrect && (
+          <Text style={[styles.smallText, { color: palette.muted }]}>
+            Answer all questions correctly to complete this lesson.
+          </Text>
+        )}
+
+        {isCompleted && (
+          <Text style={[styles.successText, { color: palette.correct }]}>
+            Excellent work. This lesson is marked as completed.
+          </Text>
+        )}
+
+        <View style={styles.navigationRow}>
+          <TouchableOpacity
+            onPress={() => goToLesson(-1)}
+            disabled={currentLesson.id === 1}
+            style={[
+              styles.secondaryButton,
+              {
+                borderColor: palette.border,
+                opacity: currentLesson.id === 1 ? 0.4 : 1,
+              },
+            ]}
+          >
+            <Text style={{ color: palette.burgundy }}>← Previous</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => goToLesson(1)}
+            style={[styles.secondaryButton, { borderColor: palette.border
+}]}
+          >
+            <Text style={{ color: palette.burgundy }}>
+              {currentLesson.id === LESSONS.length ? 'Back to lessons' : 'Next
+→'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </>
+    );
+  };
+
+  if (!progressLoaded) {
+    return (
+      <View style={[styles.loading, { backgroundColor: palette.background
+}]}>
+        <Text style={{ color: palette.burgundy }}>Loading B02 progress...</
+Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: palette.background }]}
+      contentContainerStyle={styles.contentContainer}
+    >
+      {renderHeader()}
+      {selectedLesson ? (
+        renderLessonContent()
+      ) : (
+        <>
+          {renderProgress()}
+          {renderLessonList()}
+        </>
+      )}
+
+      <Text style={[styles.footer, { color: palette.muted }]}>
+        ABANTU FIDES · Faith. Knowledge. Wisdom.
+      </Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  contentContainer: { padding: 18, paddingBottom: 40 },
+  loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  header: { marginBottom: 20 },
+  backButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 9,
+    paddingHorizontal: 13,
+    borderWidth: 1,
+    borderRadius: 9,
+    marginBottom: 18,
+  },
+  brand: {
+    fontFamily: FONTS.heading,
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 2,
+  },
+  heading: {
+    fontFamily: FONTS.heading,
+    fontSize: 27,
+    fontWeight: 'bold',
+    marginTop: 5,
+  },
+  subtitle: { fontFamily: FONTS.body, fontSize: 14, marginTop: 5 },
+  progressCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 25,
+  },
+  progressTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardTitle: { fontFamily: FONTS.heading, fontSize: 16, fontWeight: 'bold'
+},
+  progressPercent: { fontSize: 18, fontWeight: 'bold' },
+  progressTrack: {
+    height: 8,
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginTop: 13,
+    marginBottom: 9,
+  },
+  progressFill: { height: '100%', borderRadius: 10 },
+  smallText: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 18,
+marginTop: 5 },
+  sectionHeading: { marginBottom: 12 },
+  sectionTitle: {
+    fontFamily: FONTS.heading,
+    fontSize: 19,
+    fontWeight: 'bold',
+    marginTop: 12,
+    marginBottom: 5,
+  },
+  lessonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 13,
+    padding: 14,
+    marginBottom: 10,
+  },
+  lessonNumber: {
+    width: 39,
+    height: 39,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  lessonNumberText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 15 },
+  lessonDetails: { flex: 1 },
+  lessonTitle: { fontFamily: FONTS.heading, fontSize: 15, fontWeight: 'bold'
+},
+  lessonSubtitle: { fontFamily: FONTS.body, fontSize: 12, marginTop: 4 },
+  lessonStatus: { fontFamily: FONTS.body, fontSize: 11, fontWeight: 'bold',
+marginTop: 7 },
+  lessonIntro: { borderWidth: 1, borderRadius: 14, padding: 17,
+marginBottom: 13 },
+  lessonLabel: { fontSize: 11, fontWeight: 'bold', letterSpacing: 1.5 },
+  lessonHeading: { fontFamily: FONTS.heading, fontSize: 23, fontWeight:
+'bold', marginTop: 7 },
+  contentCard: { borderWidth: 1, borderRadius: 13, padding: 16,
+marginBottom: 12 },
+  contentHeading: { fontFamily: FONTS.heading, fontSize: 16, fontWeight:
+'bold', marginBottom: 9 },
+  bodyText: { fontFamily: FONTS.body, fontSize: 14, lineHeight: 23 },
+  exampleRow: { paddingVertical: 9, borderBottomWidth: 1 },
+  exampleText: { fontFamily: FONTS.body, fontSize: 15, lineHeight: 22 },
+  noteCard: {
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+  },
+  questionCard: { borderWidth: 1, borderRadius: 13, padding: 15, marginTop:
+12 },
+  questionNumber: { fontSize: 10, fontWeight: 'bold', letterSpacing: 1.2 },
+  questionText: {
+    fontFamily: FONTS.heading,
+    fontSize: 15,
+    fontWeight: 'bold',
+    lineHeight: 22,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  option: {
+    borderWidth: 1,
+    borderRadius: 9,
+    padding: 12,
+    marginBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  optionText: { fontFamily: FONTS.body, fontSize: 13, flex: 1, lineHeight:
+19 },
+  feedback: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 19,
+marginTop: 7 },
+  primaryButton: { padding: 15, borderRadius: 11, alignItems: 'center',
+marginTop: 18 },
+  primaryButtonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 14 },
+  successText: {
+    fontFamily: FONTS.body,
+    fontWeight: 'bold',
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  navigationRow: { flexDirection: 'row', justifyContent: 'space-between',
+marginTop: 20 },
+  secondaryButton: { borderWidth: 1, borderRadius: 9, paddingVertical: 12,
+paddingHorizontal: 16 },
+  footer: { fontFamily: FONTS.body, fontSize: 11, textAlign: 'center',
+marginTop: 30 },
+});

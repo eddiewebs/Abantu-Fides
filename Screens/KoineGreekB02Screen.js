@@ -678,7 +678,23 @@ export default function KoineGreekB02Screen({ onBack }) {
 
   const submitAnswer = (lessonId, questionIndex, optionIndex) => {
     const key = questionKey(lessonId, questionIndex);
-    setAnswers((previous) => ({ ...previous, [key]: optionIndex }));
+
+    setAnswers((previous) => ({
+      ...previous,
+      [key]: optionIndex,
+    }));
+
+    const lesson = LESSONS.find(
+      (item) => item.id === lessonId
+    );
+
+    const correctAnswer = lesson.questions[questionIndex].answer;
+
+    if (optionIndex !== correctAnswer) {
+      setCompletedLessons((previous) =>
+        previous.filter((id) => id !== lessonId)
+      );
+    }
   };
 
   const lessonIsPassed = (lesson) =>

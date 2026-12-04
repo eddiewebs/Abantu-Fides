@@ -19,9 +19,7 @@ const LESSONS = [
     id: 1,
     title: 'Greek Nouns and Gender',
     subtitle: 'Understanding nouns and grammatical gender',
-    objective:
-      'Identify Greek nouns and understand grammatical gender, number and
-the dictionary form of a noun.',
+    objective: 'Identify Greek nouns and understand grammatical gender, number and the dictionary form of a noun.',
     sections: [
       { heading: '1. Nouns and grammatical function', body: 'A noun names a person, place, object or concept. In Koine Greek, nouns have grammatical gender, number and case. These features help show how a noun relates to other words in a sentence.' },
       { heading: '2. The three grammatical genders', body: 'Greek nouns are masculine (ἀρσενικόν), feminine (θηλυκόν) or neuter (οὐδέτερον). Gender is a grammatical property and does not necessarily describe biological sex. Learn each noun with its article rather than guessing gender from its English meaning.' },
@@ -63,9 +61,7 @@ necessarily biological sex.',
     id: 2,
     title: 'The Definite Article',
     subtitle: 'Learning ὁ, ἡ and τό',
-    objective:
-      'Recognise the Greek definite article and understand how it agrees
-with nouns in gender, number and case.',
+    objective: 'Recognise the Greek definite article and understand how it agrees with nouns in gender, number and case.',
     sections: [
       { heading: '1. The Greek definite article', body: 'The Greek definite article often corresponds to English “the”. Unlike English, it changes form according to gender, number and case. It is therefore an important grammatical signal.' },
       { heading: '2. Nominative singular forms', body: 'The masculine nominative singular article is ὁ, the feminine is ἡ, and the neuter is τό. Learn these forms with nouns: ὁ λόγος, ἡ γραφή and τὸ τέκνον.' },
@@ -113,9 +109,7 @@ and case.',
     id: 3,
     title: 'First Declension Nouns',
     subtitle: 'Recognising common feminine noun patterns',
-    objective:
-      'Recognise common first-declension noun forms and understand how
-their endings change.',
+    objective: 'Recognise common first-declension noun forms and understand how their endings change.',
     sections: [
       { heading: '1. What is a declension?', body: 'A declension is the pattern by which a noun changes form for case and number. Koine Greek nouns are conventionally grouped into first, second and third declensions. The genitive singular is especially useful for identifying a noun’s pattern.' },
       { heading: '2. First-declension patterns', body: 'Many first-declension nouns are feminine and have nominative singular endings in -α or -η. Their genitive singular commonly ends in -ας or -ης, but the exact pattern depends on the noun and its stem.' },
@@ -164,9 +158,7 @@ related words.',
     id: 4,
     title: 'Second Declension Nouns',
     subtitle: 'Learning -ος and -ον noun patterns',
-    objective:
-      'Identify common second-declension masculine and neuter nouns and
-recognise their case endings.',
+    objective: 'Identify common second-declension masculine and neuter nouns and recognise their case endings.',
     sections: [
       { heading: '1. Second-declension patterns', body: 'Many masculine second-declension nouns have nominative singular endings in -ος, while many neuter nouns end in -ον. These are common patterns; check the article and dictionary form rather than determining gender from an ending alone.' },
       { heading: '2. Masculine example: λόγος', body: 'λόγος (“word”) is a masculine second-declension noun. Its singular forms are ὁ λόγος (nominative), τοῦ λόγου (genitive), τῷ λόγῳ (dative) and τὸν λόγον (accusative).' },
@@ -215,9 +207,7 @@ in the same number.',
     id: 5,
     title: 'The Nominative and Genitive Cases',
     subtitle: 'Understanding subjects and relationships',
-    objective:
-      'Identify the nominative and genitive cases and explain their common
-functions.',
+    objective: 'Identify the nominative and genitive cases and explain their common functions.',
     sections: [
       { heading: '1. What is grammatical case?', body: 'Case marks the grammatical relationship of a noun, pronoun or article to other elements in a sentence. Koine Greek is traditionally taught with five cases: nominative, genitive, dative, accusative and vocative.' },
       { heading: '2. The nominative case', body: 'The nominative commonly marks the subject of a finite verb. It can also function as a predicate nominative with a linking verb. In ὁ λόγος ἐστὶν ἀληθής, ὁ λόγος is the nominative subject.' },
@@ -259,9 +249,7 @@ relationships.',
     id: 6,
     title: 'The Dative and Accusative Cases',
     subtitle: 'Recognising recipients and direct objects',
-    objective:
-      'Understand common uses of the dative and accusative cases in Koine
-Greek.',
+    objective: 'Understand common uses of the dative and accusative cases in Koine Greek.',
     sections: [
       { heading: '1. The dative case', body: 'The dative commonly identifies the recipient or beneficiary of an action (indirect object). It can also express means or instrument and other relationships. Its precise function depends on the construction and context.' },
       { heading: '2. The accusative case', body: 'The accusative commonly marks the direct object: the person or thing directly affected by the action of a verb. It can also express extent, direction or other functions in particular constructions.' },
@@ -301,9 +289,7 @@ Greek.',
     id: 7,
     title: 'Greek Adjectives',
     subtitle: 'Describing nouns through agreement',
-    objective:
-      'Recognise adjectives and understand their agreement with nouns in
-gender, number and case.',
+    objective: 'Recognise adjectives and understand their agreement with nouns in gender, number and case.',
     sections: [
       { heading: '1. What is an adjective?', body: 'An adjective describes or qualifies a noun. In Koine Greek, adjectives can function attributively, directly describing a noun, or predicatively, making a statement about a noun. Examples include ἀγαθός (good), ἀληθής (true) and ἅγιος (holy).' },
       { heading: '2. Agreement in gender, number and case', body: 'A Greek adjective normally agrees with the noun it modifies in gender, number and case. Its ending does not have to be identical to the noun ending. ὁ ἀγαθὸς λόγος is masculine singular nominative; ἡ ἀγαθὴ γραφή is feminine singular nominative; τὸ ἀγαθὸν τέκνον is neuter singular nominative.' },
@@ -356,9 +342,7 @@ number and case.',
     id: 8,
     title: 'Basic Sentence Construction',
     subtitle: 'Putting nouns and grammar together',
-    objective:
-      'Analyse simple Koine Greek sentences using articles, nouns, cases
-and adjectives.',
+    objective: 'Analyse simple Koine Greek sentences using articles, nouns, cases and adjectives.',
     sections: [
       { heading: '1. Greek word order', body: 'Greek word order is more flexible than English because case endings and agreement help identify grammatical relationships. Word order is not random: it can contribute emphasis, information structure and style. Do not assume that the first noun is always the subject.' },
       { heading: '2. Identify the grammatical roles', body: 'Begin by locating the verb. Then identify the nominative subject, any accusative direct object and any dative recipient or other complement. Check articles, noun endings, adjective agreement and the meaning of the verb together.' },
@@ -407,9 +391,7 @@ words.',
     id: 9,
     title: 'B02 Comprehensive Assessment',
     subtitle: 'Test your elementary Greek knowledge',
-    objective:
-      'Demonstrate understanding of nouns, gender, articles, declensions,
-cases, adjectives and basic sentence construction.',
+    objective: 'Demonstrate understanding of nouns, gender, articles, declensions, cases, adjectives and basic sentence construction.',
     sections: [
       { heading: '1. Assessment preparation', body: 'Review Lessons 1–8. Be prepared to identify noun gender and number, recognise article agreement, distinguish common first- and second-declension patterns, and identify the nominative, genitive, dative and accusative in context.' },
       { heading: '2. Demonstrate grammatical analysis', body: 'You should be able to identify a nominative subject, explain common genitive relationships, recognise a dative recipient, identify an accusative direct object, and explain adjective agreement and attributive or predicate position.' },

@@ -43,3 +43,11 @@ Date: 2026-12-04
 - Updated source: `Screens/KoineGreekB02Screen.js`.
 - GitHub source commit: `9a0cfa16e71fc99c2dd48fabb3ae4651d13bc563`.
 - B02 progress storage key remains `ABANTU_FIDES_KOINE_B02_PROGRESS`; no progress data or lesson questions were changed.
+
+## 2026-12-04 — B02 Lesson 6 teaching content improved
+
+- User confirmed applying the Lesson 6 content update in the Expo Snack working app.
+- Reworked the dative and accusative explanations, added a complete example sentence distinguishing nominative subject, accusative direct object, and dative recipient, and clarified that case functions depend on construction and context.
+- Existing Lesson 6 questions, objective, progress logic, and B02 storage key were preserved.
+- Updated source: `Screens/KoineGreekB02Screen.js`.
+- GitHub source commit: `3fbb2bc2c02d1244e43aca90550777f58f44ce36`.

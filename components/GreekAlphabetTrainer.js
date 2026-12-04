@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
   primaryButton: { alignSelf: 'stretch', backgroundColor: COLORS.burgundy, borderRadius: 10, paddingVertical: 13, paddingHorizontal: 14, alignItems: 'center', marginTop: 12 },
   primaryButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
   secondaryButton: { alignSelf: 'stretch', borderColor: COLORS.burgundy, borderWidth: 1, borderRadius: 10, paddingVertical: 13, paddingHorizontal: 14, alignItems: 'center', marginTop: 12 },
-  secondaryButtonText: { color: COLORS.burgundy, fontWeight: '800', fontSize: 13 },\n  rowButton: { flex: 1 },
+  secondaryButtonText: { color: COLORS.burgundy, fontWeight: '800', fontSize: 13 },
   gridHeading: { color: COLORS.burgundy, fontSize: 16, fontWeight: '800', marginTop: 18, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   gridCell: { width: '23%', minHeight: 68, backgroundColor: COLORS.surface, borderRadius: 10, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },

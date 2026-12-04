@@ -80,3 +80,12 @@ For each future code change, add an entry using this structure:
 - Change made: Added a structured, content-first B02 module designed to be integrated after the existing B01 pathway is safely backed up.
 - Validation performed: GitHub fetch confirmed the committed file, six lesson IDs, and complete export. Runtime integration and specialist academic review remain outstanding.
 - Git commit: `475f654abbb0db35bb374cc64b00c8de4e5887aa`.
+
+
+### 2026-12-04 — Screens/LanguagePathwayScreen.js
+- Purpose: Language selection, academic-level navigation, lesson presentation, and knowledge checks for language pathways.
+- Exports / important functions: Default `LanguagePathwayScreen`; local level/lesson navigation, answer selection, all-questions-completed validation, score calculation, retry.
+- Dependencies / interfaces: React hooks, React Native components, `useTheme`, `FONTS`, `components/GreekAlphabetTrainer.js`, and `curriculum/koineGreekB02.js`.
+- Change made: Preserved the supplied Koine Greek B01-L01 content and screen structure; connected the six B02 lessons by adapting curriculum data to the screen's quiz format; embedded the alphabet trainer in B01-L01; added required-answer validation and post-submission explanations. B03/B04 remain placeholders; Hebrew and Aramaic remain marked unavailable.
+- Validation performed: Committed file fetched back from GitHub and checked for both imports, B01-L01, B02 mapping, answer validation, explanation rendering, and default export. Expo Snack runtime integration has not yet been tested.
+- Git commit: `ea85de953bbe11f4ef8ee7dfa6bae82c905c8785`.

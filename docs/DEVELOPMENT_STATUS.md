@@ -10,11 +10,11 @@ Date: 2026-12-04
 
 ## Source recovery and preservation
 - GitHub repository: https://github.com/eddiewebs/Abantu-Fides
-- Screens/LearnScreen.js has now been created from the latest sent email (4 Dec 2026, 18:30 UTC). It contains the working dashboard, B01 and B02 navigation callbacks.
-- Screens/LanguagePathwayScreen.js has been updated from the latest sent email (4 Dec 2026, 18:31 UTC), including the B01 AsyncStorage progress key.
-- Screens/KoineGreekB02Screen.js already exactly matched the recovered sent email (4 Dec 2026, 18:02 UTC); its source is committed.
+- Screens/LearnScreen.js recovered from latest sent email (4 Dec 2026, 18:30 UTC) and committed.
+- Screens/LanguagePathwayScreen.js recovered from latest sent email (4 Dec 2026, 18:31 UTC) and committed, including the B01 AsyncStorage progress key.
+- Screens/KoineGreekB02Screen.js already matched the recovered sent-email source (4 Dec 2026, 18:02 UTC); committed source retained.
+- Screens/LanguageDashboardScreen.js FOUND in Sent email (4 Dec 2026, 18:41 UTC) and committed as a new file. It includes B01/B02 progress keys, course cards and callbacks.
 - App.js already exists in GitHub and was left unchanged.
-- Important: Screens/LanguageDashboardScreen.js is still missing from the repository and was not found as a standalone source in the sent-email search. Do not invent or claim it is backed up until recovered/reconstructed and checked.
 - The repository is not yet a complete mirror of the Expo Snack project. Theme and several active screen files remain to be mirrored.
 - Memory stores project decisions and checkpoints, not guaranteed verbatim source code.
 
@@ -23,6 +23,11 @@ Date: 2026-12-04
 - B02 has its own AsyncStorage key: ABANTU_FIDES_KOINE_B02_PROGRESS.
 - B01 progress remains under ABANTU_FIDES_KOINE_B01_PROGRESS.
 - Do not reset either course's saved progress.
+
+## Next development priority
+- Improve B02 lesson completion consistency: if a learner changes an answer in a completed lesson to an incorrect answer, remove that lesson's completion mark until all answers are correct and the learner completes it again.
+- Review B02 Greek grammar examples and assessment accuracy without changing course progress storage keys or resetting saved data.
+- After the user confirms the Snack patch, update the GitHub source to match the tested Snack version.
 
 ## Workflow rules
 - Retrieve source from GitHub or Gmail before asking the user to paste it.

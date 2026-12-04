@@ -4,7 +4,7 @@ Date: 2026-12-04
 ## Verified working in Expo Snack (user-confirmed)
 - App.js: Welcome/Login, sign-in, Home, Learn -> Koine Greek -> B01 tested working.
 - B01: nine lessons; progress persistence tested and confirmed.
-- B02: Screens/KoineGreekB02Screen.js compiles with zero errors; opens from the Koine Greek dashboard; dashboard responds correctly.
+- B02: Screens/KoineGreekB02Screen.js compiles with zero errors; opens from the Koine Greek dashboard; dashboard responds correctly. User tested the answer-change completion fix in Snack and reported the lesson completed again.
 - B02 navigation: LearnScreen opens the dashboard; B02 card opens B02; B02 back navigation returns to dashboard. User confirmed the B02 journey works.
 - B01 navigation remains available.
 
@@ -25,9 +25,9 @@ Date: 2026-12-04
 - Do not reset either course's saved progress.
 
 ## Next development priority
-- Improve B02 lesson completion consistency: if a learner changes an answer in a completed lesson to an incorrect answer, remove that lesson's completion mark until all answers are correct and the learner completes it again.
-- Review B02 Greek grammar examples and assessment accuracy without changing course progress storage keys or resetting saved data.
-- After the user confirms the Snack patch, update the GitHub source to match the tested Snack version.
+- B02 completion consistency fix committed in `Screens/KoineGreekB02Screen.js` (commit `4202179a325e3e621b057b7e72acce4bc3d75fb7`). The `submitAnswer` handler now removes a lesson's completion mark when an incorrect answer is selected.
+- The fix was applied in Snack by the user and the user reported the lesson completed again; a full reload/persistence retest of this exact edge case is still recommended.
+- Next: review B02 Greek grammar examples and assessment accuracy without changing course progress storage keys or resetting saved data.
 
 ## Workflow rules
 - Retrieve source from GitHub or Gmail before asking the user to paste it.

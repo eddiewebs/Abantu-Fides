@@ -26,8 +26,9 @@ Date: 2026-12-04
 
 ## Next development priority
 - B02 completion consistency fix committed in `Screens/KoineGreekB02Screen.js` (commit `4202179a325e3e621b057b7e72acce4bc3d75fb7`). The `submitAnswer` handler now removes a lesson's completion mark when an incorrect answer is selected.
+- Lesson 5 note updated to explain the traditional five-case system and clarify that B02 introduces four cases before mentioning the vocative (commit `a2f2b4d95fa044f4e8ba6c41ad30bb502840a601`). User confirmed applying the note in Expo Snack.
 - The fix was applied in Snack by the user and the user reported the lesson completed again; a full reload/persistence retest of this exact edge case is still recommended.
-- Next: review B02 Greek grammar examples and assessment accuracy without changing course progress storage keys or resetting saved data.
+- Next: review Lesson 5 examples and questions, then continue the B02 academic review lesson by lesson without changing course progress storage keys or resetting saved data.
 
 ## Workflow rules
 - Retrieve source from GitHub or Gmail before asking the user to paste it.

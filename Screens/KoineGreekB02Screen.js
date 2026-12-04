@@ -355,35 +355,28 @@ Greek.',
       {
         heading: '1. The dative case',
         body:
-          'The dative commonly expresses an indirect object, means or
-instrument, and certain relationships of location or reference. Its
-function depends on the construction.',
+          'The dative commonly identifies the recipient or beneficiary of an action (indirect object). It can also express means or instrument and other relationships. Its precise function depends on the construction and context.',
       },
       {
         heading: '2. The accusative case',
         body:
-          'The accusative commonly marks the direct object of a verb. It
-can also express extent, direction or other functions in particular
-constructions.',
+          'The accusative commonly marks the direct object: the person or thing directly affected by the action of a verb. It can also express extent, direction or other functions in particular constructions.',
       },
       {
-        heading: '3. Reading the sentence',
+        heading: '3. Distinguishing the two cases',
         body:
-          'Look at the noun ending, its article, the verb and the
-surrounding words. These clues help identify whether a noun is functioning
-as an indirect object, direct object or in another role.',
+          'Consider the sentence ὁ διδάσκαλος δίδωσιν τὸ βιβλίον τῷ μαθητῇ. The teacher is the subject (nominative), the book is the direct object (accusative), and the student is the recipient (dative). Examine the endings and the sentence context together.',
       },
     ],
     examples: [
-      'τῷ θεῷ — to / for God (dative)',
-      'τῷ λόγῳ — by / with the word (possible dative use)',
-      'τὸν λόγον — the word (accusative)',
-      'βλέπω τὸν ἄνθρωπον — I see the person',
+      'τῷ θεῷ — to / for God (dative singular)',
+      'τῷ λόγῳ — by / with the word (possible instrumental dative)',
+      'τὸν λόγον — the word (accusative singular)',
+      'βλέπω τὸν ἄνθρωπον — I see the man (accusative direct object)',
+      'ὁ διδάσκαλος δίδωσιν τὸ βιβλίον τῷ μαθητῇ. — The teacher gives the book to the student.',
     ],
     note:
-      'The dative has several uses, and some constructions are translated
-differently in English. Learn the grammatical function before choosing an
-English translation.',
+      'Do not assume that every dative means “to” or “for”, or that every accusative is a direct object. These are common introductory functions, not exhaustive definitions. Identify the grammatical form first, then interpret its function in the sentence. Notice that τὸ βιβλίον is neuter and has the same form in the nominative and accusative singular; its role here is identified through the sentence construction.',
     questions: [
       {
         prompt: 'Which case commonly marks an indirect object?',

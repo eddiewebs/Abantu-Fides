@@ -320,9 +320,7 @@ context.',
       'ὁ δοῦλος τοῦ κυρίου — the servant of the Lord',
     ],
     note:
-      'Do not translate every genitive with “of” automatically. Greek
-genitives have several uses, and context determines the best
-interpretation.',
+      'Do not translate every genitive with “of” automatically. Greek genitives have several uses, and context determines the best interpretation. Remember that Koine Greek traditionally has five cases: nominative (commonly the subject), genitive (relationship or source), dative (often the indirect object), accusative (often the direct object), and vocative (direct address). B02 introduces the first four in its lessons. The vocative appears when directly addressing someone, as in κύριε — “Lord!”',
     questions: [
       {
         prompt: 'Which case commonly marks the subject?',

@@ -1,6 +1,6 @@
 # ABANTU FIDES — Project Status
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-04_
 
 ## 1. Product identity
 
@@ -89,3 +89,11 @@ This list is a record of files previously discussed in the development conversat
 - Do not claim curriculum is academically certified; seek qualified biblical-language review before publication.
 - Preserve working functionality and make incremental, testable changes.
 - Update the source file register whenever a file is added or modified.
+
+
+## 7. Latest recovery and code repair — 2026-12-04
+
+- A malformed literal escaped newline in `components/GreekAlphabetTrainer.js` was corrected in GitHub. This was a definite JavaScript syntax issue in the committed component.
+- The correction has not yet been installed in Expo Snack or runtime-tested.
+- The committed `Screens/LanguagePathwayScreen.js` still contains only the recovered B01-L01 lesson. It must not replace the user's previously working nine-lesson B01 until the complete nine-lesson source is recovered and merged.
+- The current GitHub repository does not yet contain the full app shell or theme files (including `App.js`, `theme/colors.js`, and `theme/ThemeContext.js`), so full-project build validation cannot yet be performed from this repository.

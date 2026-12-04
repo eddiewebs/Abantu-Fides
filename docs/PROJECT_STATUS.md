@@ -63,9 +63,10 @@ This list is a record of files previously discussed in the development conversat
 - The user had not yet confirmed that the nine-lesson replacement was installed and running.
 - A correction was identified for B01-L02: in ἀγάπη the vowel letters are α, α, η; breathing marks and accents are diacritics, not extra letters.
 - `components/GreekAlphabetTrainer.js` is committed as a standalone component. It has not yet been integrated into LanguagePathwayScreen or runtime-tested in Snack.
-- `curriculum/koineGreekB02.js` is committed as a standalone six-lesson content module. It covers the article, first/second/selected third-declension nouns, adjectives, pronouns, and prepositions. It is not yet integrated into the app and requires academic review.
-- The exact current `LanguagePathwayScreen.js` remains unavailable in the GitHub repository; do not replace it until its installed source is safely backed up.
-- The next integration milestone is to retrieve and back up the current Snack source, then connect the B01 alphabet trainer and the B02 curriculum without disturbing existing lesson and assessment logic.
+- `curriculum/koineGreekB02.js` is committed as a standalone six-lesson content module. It covers the article, first/second/selected third-declension nouns, adjectives, pronouns, and prepositions. It requires academic review.
+- On 2026-12-04, the user supplied the current `LanguagePathwayScreen.js` source in chat. A revised version was committed at `Screens/LanguagePathwayScreen.js`, preserving the supplied B01-L01 and connecting B02 plus the alphabet trainer. It has not yet been installed in Expo Snack or runtime-tested.
+- The screen now requires all quiz answers before submission and displays explanations after submission. B03/B04 remain placeholders; Hebrew and Aramaic remain unavailable.
+- To install the revised screen in Snack, the project must also contain `components/GreekAlphabetTrainer.js` and `curriculum/koineGreekB02.js` at the matching paths. The screen imports both files.
 
 ## 5. Curriculum roadmap
 

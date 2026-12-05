@@ -136,10 +136,10 @@ const LANGUAGE_CONFIG = {
       {
         id: 'B04',
         title: 'Advanced Biblical Aramaic',
-        subtitle: 'Biblical text reading and interpretation',
-        totalLessons: null,
-        storageKey: null,
-        status: 'planned',
+        subtitle: 'Textual awareness, advanced syntax and exegesis',
+        totalLessons: 10,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_ARAMAIC_B04_PROGRESS',
+        status: 'available',
       },
     ],
   }

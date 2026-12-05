@@ -277,6 +277,17 @@ export default function LibraryScreen() {
       }));
 
       setDocuments(items);
+      if (Platform.OS !== "web") {
+        const cacheEntries = await Promise.all(items.map(async (item) => {
+          try {
+            const localInfo = await FileSystem.getInfoAsync(localDocumentUri(currentUser.id, item.name));
+            return localInfo.exists && localInfo.size > 0 ? [item.path, true] : null;
+          } catch {
+            return null;
+          }
+        }));
+        setCachedPaths(Object.fromEntries(cacheEntries.filter(Boolean)));
+      }
     } catch (error) {
       setLibraryError(friendlyError(error));
     } finally {
@@ -424,7 +435,7 @@ export default function LibraryScreen() {
       setCachedPaths((previous) => ({ ...previous, [item.path]: true }));
       setPageTitle(item.displayName);
       setCanGoBack(false);
-      setReaderOffline(cameFromOfflineCopy || !navigator.onLine);
+      setReaderOffline(cameFromOfflineCopy);
 
       if (["txt", "md", "rtf"].includes(item.extension)) {
         const rawText = await FileSystem.readAsStringAsync(localUri);
@@ -575,7 +586,7 @@ export default function LibraryScreen() {
           startInLoadingState
         />
         )}
-        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Source: Project Gutenberg · Book rights and notices remain with the source." : "Private FIDES library · Secure temporary reading link."}</Text></View>
+        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Source: Project Gutenberg · Book rights and notices remain with the source." : readerKind === "file" ? "Private FIDES library · Saved on this device." : "Private FIDES library · Offline text copy."}</Text></View>
       </View>
     );
   }

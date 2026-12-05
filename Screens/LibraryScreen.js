@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   View,
@@ -10,13 +10,54 @@ import {
   ActivityIndicator,
   BackHandler,
   Platform,
+  Alert,
+  Linking,
 } from "react-native";
 
 import { WebView } from "react-native-webview";
+import * as DocumentPicker from "expo-document-picker";
+import { File as ExpoFile, Paths } from "expo-file-system";
+import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
 
 const TABS = ["Discover", "My Library", "Premium"];
+const BUCKET = "fides-library";
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = ["pdf", "epub", "docx", "doc", "txt", "rtf"];
+
+function getExtension(name = "") {
+  return name.split(".").pop()?.toLowerCase() || "";
+}
+
+function displayFileName(storageName = "") {
+  const marker = storageName.indexOf("__");
+  return marker >= 0 ? storageName.slice(marker + 2) : storageName;
+}
+
+function formatSize(bytes = 0) {
+  if (!bytes) return "File size unavailable";
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function formatDate(value) {
+  if (!value) return "Recently added";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Recently added";
+  return date.toLocaleDateString();
+}
+
+function friendlyError(error) {
+  const message = error?.message || "Something went wrong. Please try again.";
+  if (/bucket not found/i.test(message)) {
+    return "The private library storage has not been set up yet. Follow the Supabase setup instructions.";
+  }
+  if (/row-level security|permission denied|not allowed/i.test(message)) {
+    return "Storage access is not configured for this account yet. Check the private bucket policies.";
+  }
+  return message;
+}
 
 export default function LibraryScreen() {
   const { colors } = useTheme();
@@ -29,6 +70,15 @@ export default function LibraryScreen() {
   const [loadError, setLoadError] = useState("");
   const [canGoBack, setCanGoBack] = useState(false);
 
+  const [documents, setDocuments] = useState([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [libraryError, setLibraryError] = useState("");
+  const [libraryNotice, setLibraryNotice] = useState("");
+  const [librarySearch, setLibrarySearch] = useState("");
+  const [libraryFilter, setLibraryFilter] = useState("All");
+  const [userId, setUserId] = useState(null);
+
   function openGutenberg(url) {
     setLoadError("");
     setPageTitle("Project Gutenberg");
@@ -37,16 +87,11 @@ export default function LibraryScreen() {
 
   function searchGutenberg() {
     const query = searchQuery.trim();
-
     if (!query) {
       setLoadError("Enter a title, author or subject to search.");
       return;
     }
-
-    openGutenberg(
-      "https://www.gutenberg.org/ebooks/search/?query=" +
-        encodeURIComponent(query)
-    );
+    openGutenberg("https://www.gutenberg.org/ebooks/search/?query=" + encodeURIComponent(query));
   }
 
   function closeReader() {
@@ -55,87 +100,221 @@ export default function LibraryScreen() {
     setLoadError("");
   }
 
-  React.useEffect(() => {
-    if (!readerUrl || Platform.OS !== "android") return undefined;
-
-    const subscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        if (canGoBack && webViewRef.current) {
-          webViewRef.current.goBack();
-        } else {
-          closeReader();
-        }
-        return true;
+  const loadDocuments = useCallback(async () => {
+    setLibraryLoading(true);
+    setLibraryError("");
+    try {
+      const { data: userResult, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const currentUser = userResult?.user;
+      if (!currentUser) {
+        setUserId(null);
+        setDocuments([]);
+        setLibraryError("Please sign in to view your personal library.");
+        return;
       }
-    );
+      setUserId(currentUser.id);
+      const { data, error } = await supabase.storage
+        .from(BUCKET)
+        .list(currentUser.id, {
+          limit: 100,
+          offset: 0,
+          sortBy: { column: "created_at", order: "desc" },
+        });
+      if (error) throw error;
+      const items = (data || [])
+        .filter((item) => item && item.name && item.id)
+        .map((item) => ({
+          ...item,
+          path: currentUser.id + "/" + item.name,
+          displayName: displayFileName(item.name),
+          extension: getExtension(displayFileName(item.name)),
+          size: item.metadata?.size || item.metadata?.contentLength || 0,
+          mimeType: item.metadata?.mimetype || item.metadata?.contentType || "",
+          createdAt: item.created_at || item.updated_at || null,
+        }));
+      setDocuments(items);
+    } catch (error) {
+      setLibraryError(friendlyError(error));
+    } finally {
+      setLibraryLoading(false);
+    }
+  }, []);
 
+  useEffect(() => {
+    if (activeTab === "My Library") loadDocuments();
+  }, [activeTab, loadDocuments]);
+
+  useEffect(() => {
+    if (!readerUrl || Platform.OS !== "android") return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (canGoBack && webViewRef.current) webViewRef.current.goBack();
+      else closeReader();
+      return true;
+    });
     return () => subscription.remove();
   }, [readerUrl, canGoBack]);
+
+  async function uploadSelectedDocuments() {
+    setLibraryError("");
+    setLibraryNotice("");
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          "application/pdf",
+          "application/epub+zip",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/msword",
+          "text/plain",
+          "application/rtf",
+        ],
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+
+      setUploading(true);
+      const { data: userResult, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const currentUser = userResult?.user;
+      if (!currentUser) throw new Error("Please sign in before uploading documents.");
+
+      let uploadedCount = 0;
+      for (const asset of result.assets) {
+        const extension = getExtension(asset.name);
+        if (!ALLOWED_EXTENSIONS.includes(extension)) {
+          throw new Error(asset.name + " is not a supported file. Choose PDF, EPUB, DOCX, DOC, TXT or RTF.");
+        }
+        if (asset.size && asset.size > MAX_FILE_SIZE) {
+          throw new Error(asset.name + " is larger than the 50 MB limit.");
+        }
+
+        const safeName = asset.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-150);
+        const uniqueName =
+          Date.now().toString() + "_" +
+          Math.random().toString(36).slice(2, 10) + "__" + safeName;
+        const storagePath = currentUser.id + "/" + uniqueName;
+
+        let fileBody;
+        if (Platform.OS === "web" && asset.file) {
+          fileBody = asset.file;
+        } else {
+          const localFile = new ExpoFile(asset.uri);
+          fileBody = await localFile.arrayBuffer();
+        }
+
+        const contentType = asset.mimeType || (
+          extension === "pdf" ? "application/pdf" :
+          extension === "epub" ? "application/epub+zip" :
+          extension === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" :
+          extension === "doc" ? "application/msword" :
+          extension === "rtf" ? "application/rtf" : "text/plain"
+        );
+
+        const { error } = await supabase.storage.from(BUCKET).upload(storagePath, fileBody, {
+          contentType,
+          cacheControl: "3600",
+          upsert: false,
+        });
+        if (error) throw error;
+        uploadedCount += 1;
+      }
+
+      setLibraryNotice(
+        uploadedCount === 1
+          ? "Your document has been added to My Library."
+          : uploadedCount + " documents have been added to My Library."
+      );
+      await loadDocuments();
+    } catch (error) {
+      setLibraryError(friendlyError(error));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function openPersonalDocument(item) {
+    try {
+      setLibraryError("");
+      const { data, error } = await supabase.storage
+        .from(BUCKET)
+        .createSignedUrl(item.path, 120);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("A secure reading link could not be created.");
+
+      if (Platform.OS === "web") {
+        await Linking.openURL(data.signedUrl);
+        return;
+      }
+
+      const safeLocalName = item.displayName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const localFile = new ExpoFile(Paths.cache, Date.now() + "_" + safeLocalName);
+      const downloadedFile = await ExpoFile.downloadFileAsync(data.signedUrl, localFile);
+      if (await ExpoFile.canPreview(downloadedFile)) {
+        await ExpoFile.preview(downloadedFile, { title: item.displayName });
+      } else {
+        await Linking.openURL(data.signedUrl);
+      }
+    } catch (error) {
+      setLibraryError("Unable to open this file. " + friendlyError(error));
+    }
+  }
+
+  function confirmDelete(item) {
+    const remove = async () => {
+      try {
+        setLibraryError("");
+        const { error } = await supabase.storage.from(BUCKET).remove([item.path]);
+        if (error) throw error;
+        setDocuments((current) => current.filter((document) => document.path !== item.path));
+        setLibraryNotice("The file has been removed from your library.");
+      } catch (error) {
+        setLibraryError(friendlyError(error));
+      }
+    };
+
+    if (Platform.OS === "web") {
+      if (typeof window !== "undefined" && window.confirm("Remove " + item.displayName + " from your library?")) {
+        remove();
+      }
+    } else {
+      Alert.alert("Remove document?", item.displayName + " will be deleted from your personal library.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove", style: "destructive", onPress: remove },
+      ]);
+    }
+  }
+
+  const visibleDocuments = useMemo(() => {
+    const query = librarySearch.trim().toLowerCase();
+    return documents.filter((item) => {
+      const isBook = ["pdf", "epub"].includes(item.extension);
+      const matchesFilter =
+        libraryFilter === "All" ||
+        (libraryFilter === "Books" && isBook) ||
+        (libraryFilter === "Documents" && !isBook);
+      const matchesSearch = !query || item.displayName.toLowerCase().includes(query);
+      return matchesFilter && matchesSearch;
+    });
+  }, [documents, libraryFilter, librarySearch]);
 
   if (readerUrl) {
     return (
       <View style={[styles.readerScreen, { backgroundColor: colors.background }]}>
-        <View
-          style={[
-            styles.readerHeader,
-            { backgroundColor: colors.surface, borderBottomColor: colors.border },
-          ]}
-        >
-          <TouchableOpacity
-            onPress={() => {
-              if (canGoBack && webViewRef.current) {
-                webViewRef.current.goBack();
-              } else {
-                closeReader();
-              }
-            }}
-            style={[styles.readerBackButton, { backgroundColor: colors.surfaceAlt }]}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.readerBackText, { color: colors.burgundy }]}>
-              ‹
-            </Text>
+        <View style={[styles.readerHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => (canGoBack && webViewRef.current ? webViewRef.current.goBack() : closeReader())} style={[styles.readerBackButton, { backgroundColor: colors.surfaceAlt }]} activeOpacity={0.8}>
+            <Text style={[styles.readerBackText, { color: colors.burgundy }]}>‹</Text>
           </TouchableOpacity>
-
           <View style={styles.readerHeading}>
-            <Text style={[styles.readerTitle, { color: colors.text }]} numberOfLines={1}>
-              {pageTitle}
-            </Text>
-            <Text style={[styles.readerSubtitle, { color: colors.muted }]}>
-              Reading inside ABANTU FIDES
-            </Text>
+            <Text style={[styles.readerTitle, { color: colors.text }]} numberOfLines={1}>{pageTitle}</Text>
+            <Text style={[styles.readerSubtitle, { color: colors.muted }]}>Reading inside ABANTU FIDES</Text>
           </View>
-
-          <TouchableOpacity
-            onPress={closeReader}
-            style={styles.doneButton}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.doneButtonText, { color: colors.gold }]}>
-              Library
-            </Text>
+          <TouchableOpacity onPress={closeReader} style={styles.doneButton} activeOpacity={0.8}>
+            <Text style={[styles.doneButtonText, { color: colors.gold }]}>Library</Text>
           </TouchableOpacity>
         </View>
-
-        {loading && (
-          <View style={[styles.loadingBar, { backgroundColor: colors.surfaceAlt }]}>
-            <ActivityIndicator size="small" color={colors.gold} />
-            <Text style={[styles.loadingText, { color: colors.muted }]}>
-              Loading book catalogue...
-            </Text>
-          </View>
-        )}
-
-        {!!loadError && (
-          <View style={[styles.errorNotice, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.bodyText, { color: colors.muted }]}>{loadError}</Text>
-            <TouchableOpacity onPress={() => webViewRef.current?.reload()}>
-              <Text style={[styles.retryText, { color: colors.gold }]}>Try again</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
+        {loading && <View style={[styles.loadingBar, { backgroundColor: colors.surfaceAlt }]}><ActivityIndicator size="small" color={colors.gold} /><Text style={[styles.loadingText, { color: colors.muted }]}>Loading book catalogue...</Text></View>}
+        {!!loadError && <View style={[styles.errorNotice, { backgroundColor: colors.surface }]}><Text style={[styles.bodyText, { color: colors.muted }]}>{loadError}</Text><TouchableOpacity onPress={() => webViewRef.current?.reload()}><Text style={[styles.retryText, { color: colors.gold }]}>Try again</Text></TouchableOpacity></View>}
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}
@@ -145,79 +324,127 @@ export default function LibraryScreen() {
           domStorageEnabled
           sharedCookiesEnabled
           setSupportMultipleWindows={false}
-          onLoadStart={() => {
-            setLoading(true);
-            setLoadError("");
-          }}
+          onLoadStart={() => { setLoading(true); setLoadError(""); }}
           onLoadEnd={() => setLoading(false)}
-          onError={() => {
-            setLoading(false);
-            setLoadError("The catalogue could not load. Check your internet connection and try again.");
-          }}
-          onHttpError={(event) => {
-            if (event.nativeEvent.statusCode >= 400) {
-              setLoading(false);
-              setLoadError("This page is unavailable right now. Try another book or search again.");
-            }
-          }}
-          onNavigationStateChange={(navigation) => {
-            setCanGoBack(navigation.canGoBack);
-            if (navigation.title && navigation.title !== "about:blank") {
-              setPageTitle(navigation.title);
-            }
-          }}
-          onOpenWindow={(event) => {
-            const targetUrl = event.nativeEvent.targetUrl;
-            if (targetUrl && /^https?:\/\//i.test(targetUrl)) {
-              openGutenberg(targetUrl);
-            }
-          }}
-          onShouldStartLoadWithRequest={(request) =>
-            /^https?:\/\//i.test(request.url)
-          }
+          onError={() => { setLoading(false); setLoadError("The catalogue could not load. Check your internet connection and try again."); }}
+          onHttpError={(event) => { if (event.nativeEvent.statusCode >= 400) { setLoading(false); setLoadError("This page is unavailable right now. Try another book or search again."); } }}
+          onNavigationStateChange={(navigation) => { setCanGoBack(navigation.canGoBack); if (navigation.title && navigation.title !== "about:blank") setPageTitle(navigation.title); }}
+          onOpenWindow={(event) => { const targetUrl = event.nativeEvent.targetUrl; if (targetUrl && /^https?:\/\//i.test(targetUrl)) openGutenberg(targetUrl); }}
+          onShouldStartLoadWithRequest={(request) => /^https?:\/\//i.test(request.url)}
           allowsBackForwardNavigationGestures
           startInLoadingState
         />
-        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}>
-          <Text style={[styles.readerFooterText, { color: colors.muted }]}>
-            Source: Project Gutenberg · Book rights and notices remain with the source.
-          </Text>
+        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>Source: Project Gutenberg · Book rights and notices remain with the source.</Text></View>
+      </View>
+    );
+  }
+
+  function renderPersonalLibrary() {
+    const bookCount = documents.filter((item) => ["pdf", "epub"].includes(item.extension)).length;
+    const documentCount = documents.length - bookCount;
+
+    return (
+      <View style={styles.librarySection}>
+        <View style={[styles.libraryHero, { backgroundColor: colors.burgundy }]}>
+          <View style={styles.heroTopLine}>
+            <View style={styles.heroIcon}><Text style={styles.heroIconText}>✦</Text></View>
+            <Text style={styles.heroEyebrow}>YOUR PRIVATE COLLECTION</Text>
+          </View>
+          <Text style={styles.heroTitle}>A bookshelf for your journey.</Text>
+          <Text style={styles.heroDescription}>Keep your theological books, study notes and academic documents together in one place.</Text>
+          <View style={styles.statsRow}>
+            <View style={styles.statBlock}><Text style={styles.statNumber}>{documents.length}</Text><Text style={styles.statLabel}>TOTAL FILES</Text></View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBlock}><Text style={styles.statNumber}>{bookCount}</Text><Text style={styles.statLabel}>BOOKS</Text></View>
+            <View style={styles.statDivider} />
+            <View style={styles.statBlock}><Text style={styles.statNumber}>{documentCount}</Text><Text style={styles.statLabel}>DOCUMENTS</Text></View>
+          </View>
         </View>
+
+        <TouchableOpacity onPress={uploadSelectedDocuments} disabled={uploading} activeOpacity={0.88} style={[styles.uploadCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.uploadIcon, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.uploadIconText, { color: colors.gold }]}>＋</Text></View>
+          <View style={styles.uploadCopy}>
+            <Text style={[styles.uploadTitle, { color: colors.text }]}>{uploading ? "Adding to your library..." : "Add books & documents"}</Text>
+            <Text style={[styles.uploadDescription, { color: colors.muted }]}>Choose files from your device · Up to 50 MB each</Text>
+          </View>
+          {uploading ? <ActivityIndicator color={colors.gold} /> : <Text style={[styles.uploadArrow, { color: colors.gold }]}>›</Text>}
+        </TouchableOpacity>
+
+        {!!libraryNotice && <View style={[styles.feedbackBox, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.feedbackText, { color: colors.burgundy }]}>{libraryNotice}</Text></View>}
+        {!!libraryError && <View style={styles.errorBox}><Text style={styles.errorBoxText}>{libraryError}</Text><TouchableOpacity onPress={loadDocuments}><Text style={styles.errorAction}>Try again</Text></TouchableOpacity></View>}
+
+        <View style={styles.collectionHeading}>
+          <View><Text style={[styles.collectionTitle, { color: colors.text }]}>Your collection</Text><Text style={[styles.collectionSubtitle, { color: colors.muted }]}>Your files, ready when you need them.</Text></View>
+          <TouchableOpacity onPress={loadDocuments} disabled={libraryLoading} style={[styles.refreshButton, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.refreshText, { color: colors.gold }]}>↻</Text></TouchableOpacity>
+        </View>
+
+        <TextInput
+          value={librarySearch}
+          onChangeText={setLibrarySearch}
+          placeholder="Search your books and documents..."
+          placeholderTextColor={colors.muted}
+          selectionColor={colors.gold}
+          style={[styles.librarySearch, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+        />
+
+        <View style={styles.filterRow}>
+          {["All", "Books", "Documents"].map((filter) => {
+            const selected = libraryFilter === filter;
+            return <TouchableOpacity key={filter} onPress={() => setLibraryFilter(filter)} style={[styles.filterChip, { backgroundColor: selected ? colors.burgundy : colors.surface, borderColor: selected ? colors.burgundy : colors.border }]}><Text style={[styles.filterText, { color: selected ? "#FFFFFF" : colors.muted }]}>{filter}</Text></TouchableOpacity>;
+          })}
+        </View>
+
+        {libraryLoading ? (
+          <View style={styles.libraryLoading}><ActivityIndicator color={colors.gold} /><Text style={[styles.bodyText, { color: colors.muted }]}>Loading your collection...</Text></View>
+        ) : visibleDocuments.length === 0 ? (
+          <View style={[styles.emptyLibrary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.emptyLibraryIcon, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.emptyLibraryGlyph, { color: colors.gold }]}>▤</Text></View>
+            <Text style={[styles.emptyLibraryTitle, { color: colors.text }]}>{documents.length ? "No matching files" : "Your bookshelf is waiting"}</Text>
+            <Text style={[styles.bodyText, { color: colors.muted, textAlign: "center" }]}>{documents.length ? "Try another search or choose a different filter." : "Add your first PDF, ebook or study document. It will be kept in your private FIDES library."}</Text>
+            {!documents.length && <TouchableOpacity onPress={uploadSelectedDocuments} style={[styles.emptyUploadButton, { backgroundColor: colors.burgundy }]}><Text style={styles.primaryButtonText}>Upload your first file</Text></TouchableOpacity>}
+          </View>
+        ) : (
+          <View style={styles.documentList}>
+            {visibleDocuments.map((item) => {
+              const isBook = ["pdf", "epub"].includes(item.extension);
+              return (
+                <View key={item.id || item.path} style={[styles.documentCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <TouchableOpacity onPress={() => openPersonalDocument(item)} activeOpacity={0.82} style={styles.documentMain}>
+                    <View style={[styles.fileCover, { backgroundColor: isBook ? colors.burgundy : colors.surfaceAlt }]}>
+                      <Text style={[styles.fileCoverType, { color: isBook ? "#FFFFFF" : colors.gold }]}>{item.extension.toUpperCase()}</Text>
+                      <Text style={[styles.fileCoverGlyph, { color: isBook ? "#E9D8B2" : colors.gold }]}>{isBook ? "▤" : "▧"}</Text>
+                    </View>
+                    <View style={styles.documentInfo}>
+                      <Text style={[styles.documentTitle, { color: colors.text }]} numberOfLines={2}>{item.displayName}</Text>
+                      <Text style={[styles.documentMeta, { color: colors.muted }]}>{isBook ? "BOOK" : "DOCUMENT"} · {formatSize(item.size)}</Text>
+                      <Text style={[styles.documentDate, { color: colors.muted }]}>{formatDate(item.createdAt)}</Text>
+                    </View>
+                    <Text style={[styles.openArrow, { color: colors.gold }]}>›</Text>
+                  </TouchableOpacity>
+                  <View style={[styles.documentActions, { borderTopColor: colors.border }]}>
+                    <TouchableOpacity onPress={() => openPersonalDocument(item)}><Text style={[styles.documentActionText, { color: colors.gold }]}>Open file</Text></TouchableOpacity>
+                    <TouchableOpacity onPress={() => confirmDelete(item)}><Text style={styles.deleteActionText}>Remove</Text></TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+        <Text style={[styles.privateNote, { color: colors.muted }]}>🔒 Your uploaded files are stored privately and are accessible only to your account.</Text>
       </View>
     );
   }
 
   function renderTabContent() {
-    if (activeTab === "My Library") {
-      return (
-        <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.largeIcon, { backgroundColor: colors.surfaceAlt }]}>
-            <Text style={[styles.largeIconText, { color: colors.gold }]}>▤</Text>
-          </View>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>Your personal library</Text>
-          <Text style={[styles.bodyText, { color: colors.muted }]}>
-            Books you purchase and PDF documents you add will appear here. Your personal collection is being prepared.
-          </Text>
-          <View style={[styles.statusPill, { backgroundColor: colors.surfaceAlt }]}>
-            <Text style={[styles.statusText, { color: colors.gold }]}>PDF uploads — next development step</Text>
-          </View>
-        </View>
-      );
-    }
+    if (activeTab === "My Library") return renderPersonalLibrary();
 
     if (activeTab === "Premium") {
       return (
         <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.largeIcon, { backgroundColor: colors.surfaceAlt }]}>
-            <Text style={[styles.largeIconText, { color: colors.gold }]}>✦</Text>
-          </View>
+          <View style={[styles.largeIcon, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.largeIconText, { color: colors.gold }]}>✦</Text></View>
           <Text style={[styles.cardTitle, { color: colors.text }]}>FIDES Premium Books</Text>
-          <Text style={[styles.bodyText, { color: colors.muted }]}>
-            Discover books published or distributed by ABANTU FIDES. Paid titles will become available in your account after verified payment.
-          </Text>
-          <View style={[styles.statusPill, { backgroundColor: colors.surfaceAlt }]}>
-            <Text style={[styles.statusText, { color: colors.gold }]}>Storefront — next development step</Text>
-          </View>
+          <Text style={[styles.bodyText, { color: colors.muted }]}>Discover books published or distributed by ABANTU FIDES. Paid titles will become available in your account after verified payment.</Text>
+          <View style={[styles.statusPill, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.statusText, { color: colors.gold }]}>Premium storefront coming soon</Text></View>
         </View>
       );
     }
@@ -227,71 +454,27 @@ export default function LibraryScreen() {
         <View style={[styles.searchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.sectionEyebrow, { color: colors.gold }]}>EXTERNAL BOOK COLLECTION</Text>
           <Text style={[styles.cardTitle, { color: colors.text }]}>Discover books</Text>
-          <Text style={[styles.bodyText, { color: colors.muted }]}>
-            Search the Project Gutenberg catalogue and open book pages in the FIDES in-app reader. You will not be sent to another browser.
-          </Text>
-
-          <TextInput
-            value={searchQuery}
-            onChangeText={(value) => {
-              setSearchQuery(value);
-              setLoadError("");
-            }}
-            onSubmitEditing={searchGutenberg}
-            returnKeyType="search"
-            placeholder="Search title, author or subject..."
-            placeholderTextColor={colors.muted}
-            selectionColor={colors.gold}
-            style={[
-              styles.searchInput,
-              { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
-            ]}
-          />
-
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={searchGutenberg}
-            style={[styles.primaryButton, { backgroundColor: colors.burgundy }]}
-          >
-            <Text style={styles.primaryButtonText}>Search Project Gutenberg</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => openGutenberg("https://www.gutenberg.org/")}
-            style={styles.textButton}
-          >
-            <Text style={[styles.textButtonLabel, { color: colors.gold }]}>
-              Browse catalogue inside FIDES
-            </Text>
-          </TouchableOpacity>
-
-          {!!loadError && !readerUrl && (
-            <Text style={styles.inlineError}>{loadError}</Text>
-          )}
+          <Text style={[styles.bodyText, { color: colors.muted }]}>Search the Project Gutenberg catalogue and open book pages in the FIDES in-app reader. You will not be sent to another browser.</Text>
+          <TextInput value={searchQuery} onChangeText={(value) => { setSearchQuery(value); setLoadError(""); }} onSubmitEditing={searchGutenberg} returnKeyType="search" placeholder="Search title, author or subject..." placeholderTextColor={colors.muted} selectionColor={colors.gold} style={[styles.searchInput, { color: colors.text, backgroundColor: colors.background, borderColor: colors.border }]} />
+          <TouchableOpacity activeOpacity={0.85} onPress={searchGutenberg} style={[styles.primaryButton, { backgroundColor: colors.burgundy }]}><Text style={styles.primaryButtonText}>Search Project Gutenberg</Text></TouchableOpacity>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => openGutenberg("https://www.gutenberg.org/")} style={styles.textButton}><Text style={[styles.textButtonLabel, { color: colors.gold }]}>Browse catalogue inside FIDES</Text></TouchableOpacity>
+          {!!loadError && !readerUrl && <Text style={styles.inlineError}>{loadError}</Text>}
         </View>
-
         <View style={[styles.sourceNotice, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: colors.gold }]}>
           <Text style={[styles.noticeTitle, { color: colors.text }]}>About this collection</Text>
-          <Text style={[styles.bodyText, { color: colors.muted }]}>
-            Project Gutenberg is an independent source. FIDES displays its catalogue and readable book pages inside the app; source attribution, copyright notices and country-specific rights still apply.
-          </Text>
+          <Text style={[styles.bodyText, { color: colors.muted }]}>Project Gutenberg is an independent source. FIDES displays its catalogue and readable book pages inside the app; source attribution, copyright notices and country-specific rights still apply.</Text>
           <Text style={[styles.sourceName, { color: colors.gold }]}>Source: Project Gutenberg</Text>
         </View>
-
         <View style={styles.nextSection}>
           <Text style={[styles.sectionHeading, { color: colors.burgundy }]}>Inside FIDES</Text>
           {[
-            ["▤", "Personal PDF collection", "Add and organise your own study documents."],
+            ["▤", "Personal book collection", "Add and organise your own study documents."],
             ["✦", "Premium academic books", "Access authorised books after purchase."],
             ["✧", "FIDES document intelligence", "Study summaries, questions and page-referenced answers."],
           ].map(([icon, title, description]) => (
             <View key={title} style={[styles.featureRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.featureIcon, { color: colors.gold }]}>{icon}</Text>
-              <View style={styles.featureCopy}>
-                <Text style={[styles.featureTitle, { color: colors.text }]}>{title}</Text>
-                <Text style={[styles.featureDescription, { color: colors.muted }]}>{description}</Text>
-              </View>
+              <View style={styles.featureCopy}><Text style={[styles.featureTitle, { color: colors.text }]}>{title}</Text><Text style={[styles.featureDescription, { color: colors.muted }]}>{description}</Text></View>
             </View>
           ))}
         </View>
@@ -300,36 +483,18 @@ export default function LibraryScreen() {
   }
 
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
-    >
+    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
       <View style={styles.intro}>
         <Text style={[styles.eyebrow, { color: colors.gold }]}>FAITH. KNOWLEDGE. WISDOM.</Text>
         <Text style={[styles.heading, { color: colors.burgundy }]}>FIDES Digital Library</Text>
-        <Text style={[styles.description, { color: colors.muted }]}>
-          A home for theological resources, biblical-language books and your academic documents.
-        </Text>
+        <Text style={[styles.description, { color: colors.muted }]}>A home for theological resources, biblical-language books and your academic documents.</Text>
       </View>
-
       <View style={[styles.tabBar, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
         {TABS.map((tab) => {
           const selected = activeTab === tab;
-          return (
-            <TouchableOpacity
-              key={tab}
-              activeOpacity={0.85}
-              onPress={() => setActiveTab(tab)}
-              style={[styles.tab, selected && { backgroundColor: colors.burgundy }]}
-            >
-              <Text style={[styles.tabText, { color: selected ? "#FFFFFF" : colors.muted }]}>{tab}</Text>
-            </TouchableOpacity>
-          );
+          return <TouchableOpacity key={tab} activeOpacity={0.85} onPress={() => setActiveTab(tab)} style={[styles.tab, selected && { backgroundColor: colors.burgundy }]}><Text style={[styles.tabText, { color: selected ? "#FFFFFF" : colors.muted }]}>{tab}</Text></TouchableOpacity>;
         })}
       </View>
-
       {renderTabContent()}
       <Text style={[styles.footer, { color: colors.muted }]}>ABANTU FIDES · DIGITAL LIBRARY</Text>
     </ScrollView>
@@ -388,4 +553,59 @@ const styles = StyleSheet.create({
   errorNotice: { padding: 10 },
   retryText: { fontFamily: FONTS.body, fontWeight: "bold", marginTop: 8 },
   inlineError: { color: "#B83B42", fontFamily: FONTS.body, fontSize: 12, marginTop: 10 },
+  librarySection: { gap: 15 },
+  libraryHero: { padding: 20, borderRadius: 19, overflow: "hidden" },
+  heroTopLine: { flexDirection: "row", alignItems: "center", gap: 10 },
+  heroIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  heroIconText: { color: "#E8D4A7", fontSize: 17 },
+  heroEyebrow: { color: "#E8D4A7", fontSize: 9, fontWeight: "bold", letterSpacing: 1.6 },
+  heroTitle: { color: "#FFFFFF", fontFamily: FONTS.heading, fontSize: 23, fontWeight: "bold", lineHeight: 29, marginTop: 17, maxWidth: 280 },
+  heroDescription: { color: "#F1E7DC", fontFamily: FONTS.body, fontSize: 12, lineHeight: 19, marginTop: 7 },
+  statsRow: { flexDirection: "row", alignItems: "center", marginTop: 22, paddingTop: 15, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.2)" },
+  statBlock: { flex: 1 },
+  statNumber: { color: "#FFFFFF", fontSize: 22, fontWeight: "bold" },
+  statLabel: { color: "#E8D4A7", fontSize: 8, fontWeight: "bold", letterSpacing: 1, marginTop: 3 },
+  statDivider: { width: 1, height: 30, backgroundColor: "rgba(255,255,255,0.2)", marginHorizontal: 12 },
+  uploadCard: { borderWidth: 1, borderRadius: 15, padding: 14, flexDirection: "row", alignItems: "center" },
+  uploadIcon: { width: 44, height: 44, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  uploadIconText: { fontSize: 29, lineHeight: 32 },
+  uploadCopy: { flex: 1, marginLeft: 12 },
+  uploadTitle: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold" },
+  uploadDescription: { fontFamily: FONTS.body, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  uploadArrow: { fontSize: 27, paddingHorizontal: 5 },
+  feedbackBox: { padding: 12, borderRadius: 10 },
+  feedbackText: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 18 },
+  errorBox: { backgroundColor: "#FCE9E8", borderRadius: 10, padding: 12 },
+  errorBoxText: { color: "#A52F35", fontFamily: FONTS.body, fontSize: 12, lineHeight: 18 },
+  errorAction: { color: "#8B2830", fontFamily: FONTS.body, fontWeight: "bold", marginTop: 8 },
+  collectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  collectionTitle: { fontFamily: FONTS.heading, fontSize: 19, fontWeight: "bold" },
+  collectionSubtitle: { fontFamily: FONTS.body, fontSize: 11, marginTop: 4 },
+  refreshButton: { width: 35, height: 35, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  refreshText: { fontSize: 24, lineHeight: 28 },
+  librarySearch: { minHeight: 46, borderWidth: 1, borderRadius: 11, paddingHorizontal: 13, fontFamily: FONTS.body, fontSize: 12 },
+  filterRow: { flexDirection: "row", gap: 8 },
+  filterChip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 15, paddingVertical: 8 },
+  filterText: { fontFamily: FONTS.body, fontSize: 11, fontWeight: "bold" },
+  libraryLoading: { alignItems: "center", padding: 30 },
+  emptyLibrary: { borderWidth: 1, borderRadius: 15, alignItems: "center", padding: 23 },
+  emptyLibraryIcon: { width: 58, height: 58, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  emptyLibraryGlyph: { fontSize: 29 },
+  emptyLibraryTitle: { fontFamily: FONTS.heading, fontSize: 17, fontWeight: "bold", marginTop: 13 },
+  emptyUploadButton: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, marginTop: 17 },
+  documentList: { gap: 11 },
+  documentCard: { borderWidth: 1, borderRadius: 14, overflow: "hidden" },
+  documentMain: { flexDirection: "row", alignItems: "center", padding: 12 },
+  fileCover: { width: 55, height: 69, borderRadius: 8, alignItems: "center", justifyContent: "center", padding: 4 },
+  fileCoverType: { fontSize: 8, fontWeight: "bold", letterSpacing: 0.6 },
+  fileCoverGlyph: { fontSize: 25, marginTop: 3 },
+  documentInfo: { flex: 1, marginLeft: 12, marginRight: 7 },
+  documentTitle: { fontFamily: FONTS.body, fontSize: 12, fontWeight: "bold", lineHeight: 17 },
+  documentMeta: { fontFamily: FONTS.body, fontSize: 9, letterSpacing: 0.7, marginTop: 6 },
+  documentDate: { fontFamily: FONTS.body, fontSize: 9, marginTop: 4 },
+  openArrow: { fontSize: 26, paddingHorizontal: 5 },
+  documentActions: { flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
+  documentActionText: { fontFamily: FONTS.body, fontSize: 10, fontWeight: "bold" },
+  deleteActionText: { color: "#B3484B", fontFamily: FONTS.body, fontSize: 10, fontWeight: "bold" },
+  privateNote: { fontFamily: FONTS.body, fontSize: 10, lineHeight: 16, textAlign: "center", marginTop: 2 },
 });

@@ -16,7 +16,6 @@ import {
 
 import { WebView } from "react-native-webview";
 import * as DocumentPicker from "expo-document-picker";
-import { File as ExpoFile, Paths } from "expo-file-system";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
@@ -199,8 +198,11 @@ export default function LibraryScreen() {
         if (Platform.OS === "web" && asset.file) {
           fileBody = asset.file;
         } else {
-          const localFile = new ExpoFile(asset.uri);
-          fileBody = await localFile.arrayBuffer();
+          const localResponse = await fetch(asset.uri);
+          if (!localResponse.ok) {
+            throw new Error("Could not read " + asset.name + " from your device.");
+          }
+          fileBody = await localResponse.arrayBuffer();
         }
 
         const contentType = asset.mimeType || (
@@ -247,14 +249,7 @@ export default function LibraryScreen() {
         return;
       }
 
-      const safeLocalName = item.displayName.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const localFile = new ExpoFile(Paths.cache, Date.now() + "_" + safeLocalName);
-      const downloadedFile = await ExpoFile.downloadFileAsync(data.signedUrl, localFile);
-      if (await ExpoFile.canPreview(downloadedFile)) {
-        await ExpoFile.preview(downloadedFile, { title: item.displayName });
-      } else {
-        await Linking.openURL(data.signedUrl);
-      }
+      await Linking.openURL(data.signedUrl);
     } catch (error) {
       setLibraryError("Unable to open this file. " + friendlyError(error));
     }

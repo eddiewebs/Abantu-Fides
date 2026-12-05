@@ -15,7 +15,7 @@ import {
 
 import { WebView } from "react-native-webview";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
+import { File, Directory, Paths } from "expo-file-system";
 import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
@@ -136,22 +136,20 @@ function isGutenbergDownloadUrl(url = "") {
 }
 
 function localLibraryDirectory(userId) {
-  const root = FileSystem.documentDirectory;
-  if (!root) throw new Error("This device does not provide app document storage.");
-  return root + "fides-library/" + userId + "/";
+  return new Directory(Paths.document, "fides-library", userId).uri;
 }
 
 function localDocumentUri(userId, storageName) {
-  return localLibraryDirectory(userId) + storageName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return new File(
+    localLibraryDirectory(userId),
+    storageName.replace(/[^a-zA-Z0-9._-]/g, "_")
+  ).uri;
 }
 
 async function ensureLocalDirectory(userId) {
-  const directory = localLibraryDirectory(userId);
-  const info = await FileSystem.getInfoAsync(directory);
-  if (!info.exists) {
-    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
-  }
-  return directory;
+  const directory = new Directory(Paths.document, "fides-library", userId);
+  directory.create({ intermediates: true, idempotent: true });
+  return directory.uri;
 }
 
 function cleanTextDocument(value, extension) {
@@ -280,7 +278,7 @@ export default function LibraryScreen() {
       if (Platform.OS !== "web") {
         const cacheEntries = await Promise.all(items.map(async (item) => {
           try {
-            const localInfo = await FileSystem.getInfoAsync(localDocumentUri(currentUser.id, item.name));
+            const localInfo = await Promise.resolve(new File(localDocumentUri(currentUser.id, item.name)).info);
             return localInfo.exists && localInfo.size > 0 ? [item.path, true] : null;
           } catch {
             return null;
@@ -365,7 +363,7 @@ export default function LibraryScreen() {
         if (Platform.OS !== "web") {
           await ensureLocalDirectory(session.user.id);
           const offlineUri = localDocumentUri(session.user.id, uniqueName);
-          await FileSystem.copyAsync({ from: asset.uri, to: offlineUri });
+          await new File(asset.uri).copy(new File(offlineUri));
           setCachedPaths((previous) => ({ ...previous, [storagePath]: true }));
         }
 
@@ -411,7 +409,7 @@ export default function LibraryScreen() {
 
       await ensureLocalDirectory(currentUserId);
       const localUri = localDocumentUri(currentUserId, item.name);
-      let localInfo = await FileSystem.getInfoAsync(localUri);
+      let localInfo = new File(localUri).info;
       let cameFromOfflineCopy = Boolean(localInfo.exists && localInfo.size > 0);
 
       if (!cameFromOfflineCopy) {
@@ -421,11 +419,8 @@ export default function LibraryScreen() {
         if (error) throw error;
         if (!data?.signedUrl) throw new Error("A secure reading link could not be created.");
 
-        const downloaded = await FileSystem.downloadAsync(data.signedUrl, localUri);
-        if (downloaded.status < 200 || downloaded.status >= 300) {
-          throw new Error("The book could not be saved to this device. Please try again while online.");
-        }
-        localInfo = await FileSystem.getInfoAsync(localUri);
+        await File.downloadFileAsync(data.signedUrl, new File(localUri));
+        localInfo = new File(localUri).info;
         if (!localInfo.exists || !localInfo.size) {
           throw new Error("The saved book is empty or incomplete. Please try again.");
         }
@@ -438,7 +433,7 @@ export default function LibraryScreen() {
       setReaderOffline(cameFromOfflineCopy);
 
       if (["txt", "md", "rtf"].includes(item.extension)) {
-        const rawText = await FileSystem.readAsStringAsync(localUri);
+        const rawText = await new File(localUri).text();
         setReaderText(cleanTextDocument(rawText, item.extension));
         setReaderKind("text");
         setReaderUrl("local-text://" + encodeURIComponent(item.name));
@@ -463,8 +458,8 @@ export default function LibraryScreen() {
         if (error) throw error;
         if (userId && Platform.OS !== "web") {
           const localUri = localDocumentUri(userId, item.name);
-          const localInfo = await FileSystem.getInfoAsync(localUri);
-          if (localInfo.exists) await FileSystem.deleteAsync(localUri, { idempotent: true });
+          const localFile = new File(localUri);
+          if (localFile.exists) localFile.delete();
         }
         setCachedPaths((previous) => {
           const next = { ...previous };

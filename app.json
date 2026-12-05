@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "abantu-fides",
+    "slug": "snack-56f4ac0a-500d-4a85-ba97-d46d0525fde5",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": true },
+    "android": { "adaptiveIcon": { "backgroundColor": "#E6F4FE", "foregroundImage": "./assets/android-icon-foreground.png", "backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png" } },
+    "web": { "favicon": "./assets/favicon.png" }
+  }
+}

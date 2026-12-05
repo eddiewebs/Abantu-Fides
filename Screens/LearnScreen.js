@@ -14,6 +14,8 @@ import FeatureCard from '../components/FeatureCard';
 import LanguageDashboardScreen from './LanguageDashboardScreen';
 import LanguagePathwayScreen from './LanguagePathwayScreen';
 import KoineGreekB02Screen from './KoineGreekB02Screen';
+import KoineGreekB03Screen from './KoineGreekB03Screen';
+import KoineGreekB04Screen from './KoineGreekB04Screen';
 import BiblicalHebrewB01Screen from './BiblicalHebrewB01Screen';
 import BiblicalHebrewB02Screen from './BiblicalHebrewB02Screen';
 import BiblicalHebrewB03Screen from './BiblicalHebrewB03Screen';
@@ -35,6 +37,8 @@ export default function LearnScreen() {
         language="koineGreek"
         onOpenB01={() => setActiveScreen('greekB01')}
         onOpenB02={() => setActiveScreen('greekB02')}
+        onOpenB03={() => setActiveScreen('greekB03')}
+        onOpenB04={() => setActiveScreen('greekB04')}
       />
     );
   }
@@ -55,6 +59,14 @@ export default function LearnScreen() {
         <KoineGreekB02Screen onBack={backTo('greekDashboard')} />
       </View>
     );
+  }
+
+  if (activeScreen === 'greekB03') {
+    return <KoineGreekB03Screen onBack={backTo('greekDashboard')} />;
+  }
+
+  if (activeScreen === 'greekB04') {
+    return <KoineGreekB04Screen onBack={backTo('greekDashboard')} />;
   }
 
   if (activeScreen === 'aramaicDashboard') {

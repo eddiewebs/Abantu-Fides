@@ -14,47 +14,158 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../theme/ThemeContext';
 import { FONTS } from '../theme/colors';
 
-// Each published course contributes to its language dashboard.
-// Add future courses here when their lessons are ready.
-const COURSES = [
-  {
-    id: 'B01',
-    title: 'Foundations',
-    subtitle: 'The Greek alphabet and reading basics',
-    status: 'available',
-    totalLessons: 9,
-    storageKey: 'ABANTU_FIDES_KOINE_B01_PROGRESS',
+/*
+ * ABANTU FIDES
+ * Shared dashboard configuration.
+ * Each language has independent progress storage.
+ */
+
+const LANGUAGE_CONFIG = {
+  koineGreek: {
+    name: 'Koine Greek',
+    nativeName: 'Κοινὴ Ἑλληνική',
+    description: 'Your journey into the language of the New Testament.',
+    sectionDescription: 'Four progressive stages of Koine Greek.',
+    courses: [
+      {
+        id: 'B01',
+        title: 'Foundations',
+        subtitle: 'The Greek alphabet and reading basics',
+        totalLessons: 9,
+        storageKey: 'ABANTU_FIDES_KOINE_B01_PROGRESS',
+        status: 'available',
+      },
+      {
+        id: 'B02',
+        title: 'Elementary Greek',
+        subtitle: 'Nouns, articles and foundational grammar',
+        totalLessons: 9,
+        storageKey: 'ABANTU_FIDES_KOINE_B02_PROGRESS',
+        status: 'available',
+      },
+      {
+        id: 'B03',
+        title: 'Intermediate Greek',
+        subtitle: 'Verbs, participles and advanced sentence structures',
+        totalLessons: 18,
+        storageKey: 'ABANTU_FIDES_KOINE_B03_PROGRESS',
+        status: 'available',
+      },
+      {
+        id: 'B04',
+        title: 'Advanced Greek',
+        subtitle: 'Advanced syntax and New Testament exegesis',
+        totalLessons: 18,
+        storageKey: 'ABANTU_FIDES_KOINE_B04_PROGRESS',
+        status: 'available',
+      },
+    ],
   },
- {
-  id: 'B02',
-  title: 'Elementary Greek',
-  subtitle: 'Building vocabulary and grammar',
-  status: 'available',
-  totalLessons: 9,
-  storageKey: 'ABANTU_FIDES_KOINE_B02_PROGRESS',
-},
-  {
-    id: 'B03',
-    title: 'Intermediate Greek',
-    subtitle: 'Developing reading skills',
-    status: 'planned',
+
+  biblicalHebrew: {
+    name: 'Biblical Hebrew',
+    nativeName: 'עִבְרִית מִקְרָאִית',
+    description: 'Begin studying the language of the Hebrew Scriptures.',
+    sectionDescription: 'Your progressive Biblical Hebrew pathway.',
+    courses: [
+      {
+        id: 'B01',
+        title: 'Foundations of Biblical Hebrew',
+        subtitle: 'Introduction to Hebrew letters and reading',
+        totalLessons: 9,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_HEBREW_B01_PROGRESS',
+        status: 'available',
+      },
+      {
+        id: 'B02',
+        title: 'Elementary Biblical Hebrew',
+        subtitle: 'Vocabulary and foundational grammar',
+        totalLessons: 10,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_HEBREW_B02_PROGRESS',
+        status: 'available',
+      },
+      {
+        id: 'B03',
+        title: 'Intermediate Biblical Hebrew',
+        subtitle: 'Verb systems, syntax and guided biblical reading',
+        totalLessons: 10,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_HEBREW_B03_PROGRESS',
+        status: 'available',
+      },
+      {
+        id: 'B04',
+        title: 'Advanced Biblical Hebrew',
+        subtitle: 'Reading and interpretation of biblical texts',
+        totalLessons: null,
+        storageKey: null,
+        status: 'planned',
+      },
+    ],
   },
-  {
-    id: 'B04',
-    title: 'Advanced Greek',
-    subtitle: 'Reading and interpreting New Testament texts',
-    status: 'planned',
+
+  biblicalAramaic: {
+    name: 'Biblical Aramaic',
+    nativeName: 'אֲרָמִית',
+    description: 'Prepare to explore the Aramaic portions of Scripture.',
+    sectionDescription: 'The future Biblical Aramaic learning pathway.',
+    courses: [
+      {
+        id: 'B01',
+        title: 'Foundations of Biblical Aramaic',
+        subtitle: 'Introduction to the language',
+        totalLessons: null,
+        storageKey: null,
+        status: 'planned',
+      },
+      {
+        id: 'B02',
+        title: 'Elementary Biblical Aramaic',
+        subtitle: 'Vocabulary and basic grammar',
+        totalLessons: null,
+        storageKey: null,
+        status: 'planned',
+      },
+      {
+        id: 'B03',
+        title: 'Intermediate Biblical Aramaic',
+        subtitle: 'Reading and grammatical development',
+        totalLessons: null,
+        storageKey: null,
+        status: 'planned',
+      },
+      {
+        id: 'B04',
+        title: 'Advanced Biblical Aramaic',
+        subtitle: 'Biblical text reading and interpretation',
+        totalLessons: null,
+        storageKey: null,
+        status: 'planned',
+      },
+    ],
   },
-];
+};
 
 export default function LanguageDashboardScreen({
+  language = 'koineGreek',
   onOpenB01,
   onOpenB02,
+  onOpenB03,
+  onOpenB04,
 }) {
   const { colors } = useTheme();
 
   const [courseProgress, setCourseProgress] = useState({});
   const [loading, setLoading] = useState(true);
+
+  const config =
+    LANGUAGE_CONFIG[language] || LANGUAGE_CONFIG.koineGreek;
+
+  const handlers = {
+    B01: onOpenB01,
+    B02: onOpenB02,
+    B03: onOpenB03,
+    B04: onOpenB04,
+  };
 
   const palette = {
     background: colors.background || '#F5F0E7',
@@ -67,22 +178,71 @@ export default function LanguageDashboardScreen({
     success: '#287A4B',
   };
 
+  /*
+   * Load only the progress belonging to the selected language.
+   * The course list is obtained inside the effect.
+   */
+
   useEffect(() => {
     let active = true;
 
     async function loadLanguageProgress() {
+      setLoading(true);
+
       try {
+        const coursesToLoad =
+          LANGUAGE_CONFIG[language]?.courses ||
+          LANGUAGE_CONFIG.koineGreek.courses;
+
         const savedProgress = {};
 
-        for (const course of COURSES) {
+        for (const course of coursesToLoad) {
+          if (!course.storageKey) continue;
           if (course.status !== 'available') continue;
 
-          const stored = await AsyncStorage.getItem(
-            course.storageKey
-          );
+          try {
+            const stored = await AsyncStorage.getItem(
+              course.storageKey
+            );
 
-          if (stored) {
-            savedProgress[course.id] = JSON.parse(stored);
+            if (!stored) {
+              savedProgress[course.id] = {
+                completedLessons: [],
+              };
+              continue;
+            }
+
+            const parsed = JSON.parse(stored);
+
+            const completed = Array.isArray(
+              parsed?.completedLessons
+            )
+              ? parsed.completedLessons
+              : [];
+
+            const validCompleted = course.totalLessons
+              ? completed.filter(
+                  (id) =>
+                    Number.isInteger(id) &&
+                    id >= 1 &&
+                    id <= course.totalLessons
+                )
+              : completed.filter(
+                  (id) => Number.isInteger(id) && id >= 1
+                );
+
+            savedProgress[course.id] = {
+              completedLessons: [...new Set(validCompleted)],
+            };
+          } catch (courseError) {
+            console.log(
+              `Could not read ${course.id} progress:`,
+              courseError
+            );
+
+            savedProgress[course.id] = {
+              completedLessons: [],
+            };
           }
         }
 
@@ -94,8 +254,14 @@ export default function LanguageDashboardScreen({
           'Language dashboard loading error:',
           error
         );
+
+        if (active) {
+          setCourseProgress({});
+        }
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 
@@ -104,18 +270,24 @@ export default function LanguageDashboardScreen({
     return () => {
       active = false;
     };
-  }, []);
+  }, [language]);
 
-  const availableCourses = COURSES.filter(
+  const availableCourses = config.courses.filter(
     (course) => course.status === 'available'
   );
 
-  const totalLessons = availableCourses.reduce(
+  const coursesWithKnownTotals = availableCourses.filter(
+    (course) =>
+      Number.isInteger(course.totalLessons) &&
+      course.totalLessons > 0
+  );
+
+  const totalLessons = coursesWithKnownTotals.reduce(
     (total, course) => total + course.totalLessons,
     0
   );
 
-  const completedLessons = availableCourses.reduce(
+  const completedLessons = coursesWithKnownTotals.reduce(
     (total, course) => {
       const completed =
         courseProgress[course.id]?.completedLessons || [];
@@ -126,7 +298,10 @@ export default function LanguageDashboardScreen({
   );
 
   const progress = totalLessons > 0
-    ? Math.round((completedLessons / totalLessons) * 100)
+    ? Math.min(
+        100,
+        Math.round((completedLessons / totalLessons) * 100)
+      )
     : 0;
 
   const remainingLessons = Math.max(
@@ -134,20 +309,38 @@ export default function LanguageDashboardScreen({
     0
   );
 
-  const isFoundationComplete =
-    availableCourses.length > 0 &&
+  const allKnownLessonsComplete =
+    totalLessons > 0 &&
     completedLessons === totalLessons;
 
-  const getCourseProgress = (course) => {
+  const getCourseStats = (course) => {
     const completed =
       courseProgress[course.id]?.completedLessons || [];
 
+    const percentage =
+      course.totalLessons > 0
+        ? Math.min(
+            100,
+            Math.round(
+              (completed.length / course.totalLessons) * 100
+            )
+          )
+        : null;
+
     return {
       completed: completed.length,
-      percentage: Math.round(
-        (completed.length / course.totalLessons) * 100
-      ),
+      percentage,
     };
+  };
+
+  const openCourse = (course) => {
+    if (course.status !== 'available') return;
+
+    const handler = handlers[course.id];
+
+    if (typeof handler === 'function') {
+      handler();
+    }
   };
 
   return (
@@ -167,15 +360,15 @@ export default function LanguageDashboardScreen({
         </Text>
 
         <Text style={[styles.heading, { color: palette.burgundy }]}>
-          Koine Greek
+          {config.name}
         </Text>
 
-        <Text style={[styles.subtitle, { color: palette.muted }]}>
-          Κοινὴ Ἑλληνική
+        <Text style={[styles.nativeName, { color: palette.muted }]}>
+          {config.nativeName}
         </Text>
 
         <Text style={[styles.description, { color: palette.muted }]}>
-          Your journey into the language of the New Testament.
+          {config.description}
         </Text>
       </View>
 
@@ -204,6 +397,7 @@ export default function LanguageDashboardScreen({
                 <Text style={styles.progressNumber}>
                   {progress}%
                 </Text>
+
                 <Text style={styles.progressLabel}>
                   COMPLETE
                 </Text>
@@ -213,18 +407,18 @@ export default function LanguageDashboardScreen({
 
           <View style={styles.progressInfo}>
             <Text style={styles.progressInfoTitle}>
-              {isFoundationComplete
-                ? 'Foundation mastered!'
+              {allKnownLessonsComplete
+                ? 'Pathway milestone achieved!'
                 : 'Keep exploring'}
             </Text>
 
             <Text style={styles.progressInfoText}>
-              {completedLessons} of {totalLessons} published lessons
-completed.
+              {completedLessons} of {totalLessons} lessons completed.
             </Text>
 
             <Text style={styles.progressInfoText}>
-              {remainingLessons} lessons remaining in the published pathway.
+              {remainingLessons} lessons remaining in courses with
+              configured lesson totals.
             </Text>
           </View>
         </View>
@@ -249,13 +443,16 @@ completed.
         <View
           style={[
             styles.statCard,
-            { backgroundColor: palette.surface, borderColor: palette.border
-},
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
           ]}
         >
           <Text style={[styles.statNumber, { color: palette.burgundy }]}>
             {completedLessons}
           </Text>
+
           <Text style={[styles.statLabel, { color: palette.muted }]}>
             Lessons completed
           </Text>
@@ -264,13 +461,16 @@ completed.
         <View
           style={[
             styles.statCard,
-            { backgroundColor: palette.surface, borderColor: palette.border
-},
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+            },
           ]}
         >
           <Text style={[styles.statNumber, { color: palette.gold }]}>
             {availableCourses.length}
           </Text>
+
           <Text style={[styles.statLabel, { color: palette.muted }]}>
             Published courses
           </Text>
@@ -285,28 +485,24 @@ completed.
         </Text>
 
         <Text style={[styles.sectionSubtitle, { color: palette.muted }]}>
-          Explore the stages of Koine Greek.
+          {config.sectionDescription}
         </Text>
       </View>
 
-      {COURSES.map((course, index) => {
+      {config.courses.map((course) => {
         const available = course.status === 'available';
-        const stats = available
-          ? getCourseProgress(course)
-          : null;
+        const canOpen =
+          available &&
+          typeof handlers[course.id] === 'function';
+
+        const stats = getCourseStats(course);
 
         return (
           <TouchableOpacity
-            key={course.id}
-            activeOpacity={available ? 0.8 : 1}
-            disabled={!available}
-          onPress={
-  course.id === 'B01'
-    ? onOpenB01
-    : course.id === 'B02'
-      ? onOpenB02
-      : undefined
-}
+            key={`${language}-${course.id}`}
+            activeOpacity={canOpen ? 0.8 : 1}
+            disabled={!canOpen}
+            onPress={() => openCourse(course)}
             style={[
               styles.courseCard,
               {
@@ -336,41 +532,77 @@ completed.
                 {course.title}
               </Text>
 
-              <Text style={[styles.courseSubtitle, { color: palette.muted
-}]}>
+              <Text
+                style={[
+                  styles.courseSubtitle,
+                  { color: palette.muted },
+                ]}
+              >
                 {course.subtitle}
               </Text>
 
               {available ? (
                 <>
-                  <View style={styles.courseProgressTrack}>
-                    <View
-                      style={[
-                        styles.courseProgressFill,
-                        {
-                          width: `${stats.percentage}%`,
-                          backgroundColor: palette.gold,
-                        },
-                      ]}
-                    />
-                  </View>
+                  {stats.percentage !== null ? (
+                    <>
+                      <View style={styles.courseProgressTrack}>
+                        <View
+                          style={[
+                            styles.courseProgressFill,
+                            {
+                              width: `${stats.percentage}%`,
+                              backgroundColor: palette.gold,
+                            },
+                          ]}
+                        />
+                      </View>
 
-                  <Text style={[styles.courseStatus, { color:
-palette.success }]}>
-                    {stats.completed} of {course.totalLessons} lessons
-completed
-                  </Text>
+                      <Text
+                        style={[
+                          styles.courseStatus,
+                          { color: palette.success },
+                        ]}
+                      >
+                        {stats.completed} of {course.totalLessons} lessons
+                        completed
+                      </Text>
+                    </>
+                  ) : (
+                    <Text
+                      style={[
+                        styles.courseStatus,
+                        { color: palette.muted },
+                      ]}
+                    >
+                      {stats.completed} lessons completed · total pending
+                    </Text>
+                  )}
+
+                  {!canOpen && (
+                    <Text
+                      style={[
+                        styles.courseStatus,
+                        { color: palette.gold },
+                      ]}
+                    >
+                      Navigation connection pending
+                    </Text>
+                  )}
                 </>
               ) : (
-                <Text style={[styles.courseStatus, { color: palette.gold
-}]}>
+                <Text
+                  style={[
+                    styles.courseStatus,
+                    { color: palette.gold },
+                  ]}
+                >
                   Coming soon
                 </Text>
               )}
             </View>
 
             <Text style={[styles.courseArrow, { color: palette.gold }]}>
-              {available ? '›' : '·'}
+              {canOpen ? '›' : '·'}
             </Text>
           </TouchableOpacity>
         );
@@ -388,21 +620,30 @@ completed
         ]}
       >
         <Text style={styles.achievementIcon}>
-          {isFoundationComplete ? '🏆' : '✦'}
+          {allKnownLessonsComplete ? '🏆' : '✦'}
         </Text>
 
         <View style={styles.achievementDetails}>
-          <Text style={[styles.achievementTitle, { color: palette.burgundy
-}]}>
-            {isFoundationComplete
-              ? 'Foundation Scholar'
+          <Text
+            style={[
+              styles.achievementTitle,
+              { color: palette.burgundy },
+            ]}
+          >
+            {allKnownLessonsComplete
+              ? `${config.name} milestone`
               : 'Your achievements await'}
           </Text>
 
-          <Text style={[styles.achievementText, { color: palette.muted }]}>
-            {isFoundationComplete
-              ? 'You have completed every currently published Koine Greek
-foundation lesson.'
+          <Text
+            style={[
+              styles.achievementText,
+              { color: palette.muted },
+            ]}
+          >
+            {allKnownLessonsComplete
+              ? 'You have completed all lessons with configured totals in
+this pathway.'
               : 'Complete lessons and assessments to earn learning
 milestones.'}
           </Text>
@@ -444,7 +685,7 @@ const styles = StyleSheet.create({
     marginTop: 7,
   },
 
-  subtitle: {
+  nativeName: {
     fontSize: 16,
     marginTop: 3,
   },

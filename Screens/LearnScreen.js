@@ -17,6 +17,7 @@ import KoineGreekB02Screen from './KoineGreekB02Screen';
 import BiblicalHebrewB01Screen from './BiblicalHebrewB01Screen';
 import BiblicalHebrewB02Screen from './BiblicalHebrewB02Screen';
 import BiblicalHebrewB03Screen from './BiblicalHebrewB03Screen';
+import BiblicalHebrewB04Screen from './BiblicalHebrewB04Screen';
 
 export default function LearnScreen() {
   const { colors } = useTheme();
@@ -59,6 +60,7 @@ export default function LearnScreen() {
         onOpenB01={() => setActiveScreen('hebrewB01')}
         onOpenB02={() => setActiveScreen('hebrewB02')}
         onOpenB03={() => setActiveScreen('hebrewB03')}
+        onOpenB04={() => setActiveScreen('hebrewB04')}
       />
     );
   }
@@ -83,6 +85,10 @@ export default function LearnScreen() {
 
   if (activeScreen === 'hebrewB03') {
     return <BiblicalHebrewB03Screen onBack={backTo('hebrewDashboard')} />;
+  }
+
+  if (activeScreen === 'hebrewB04') {
+    return <BiblicalHebrewB04Screen onBack={backTo('hebrewDashboard')} />;
   }
 
   return (

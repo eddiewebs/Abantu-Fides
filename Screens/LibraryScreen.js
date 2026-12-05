@@ -16,6 +16,8 @@ import {
 
 import { WebView } from "react-native-webview";
 import * as DocumentPicker from "expo-document-picker";
+import { File as ExpoFile } from "expo-file-system";
+import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
@@ -23,7 +25,7 @@ import { FONTS } from "../theme/colors";
 const TABS = ["Discover", "My Library", "Premium"];
 const BUCKET = "fides-library";
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const ALLOWED_EXTENSIONS = ["pdf", "epub", "docx", "doc", "txt", "rtf"];
+const ALLOWED_EXTENSIONS = ["pdf", "epub", "mobi", "azw", "azw3", "kfx", "fb2", "djvu", "cbz", "cbr", "docx", "doc", "odt", "txt", "rtf", "md"];
 
 function getExtension(name = "") {
   return name.split(".").pop()?.toLowerCase() || "";
@@ -45,6 +47,65 @@ function formatDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Recently added";
   return date.toLocaleDateString();
+}
+
+
+function getMimeType(extension, suppliedType) {
+  if (suppliedType && suppliedType !== "application/octet-stream") return suppliedType;
+  const types = {
+    pdf: "application/pdf",
+    epub: "application/epub+zip",
+    mobi: "application/x-mobipocket-ebook",
+    azw: "application/vnd.amazon.ebook",
+    azw3: "application/vnd.amazon.ebook",
+    kfx: "application/vnd.amazon.mobi8-ebook",
+    fb2: "application/x-fictionbook+xml",
+    djvu: "image/vnd.djvu",
+    cbz: "application/vnd.comicbook+zip",
+    cbr: "application/vnd.comicbook-rar",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    doc: "application/msword",
+    odt: "application/vnd.oasis.opendocument.text",
+    txt: "text/plain",
+    rtf: "application/rtf",
+    md: "text/markdown",
+  };
+  return types[extension] || "application/octet-stream";
+}
+
+function uploadWithTus(file, storagePath, contentType, accessToken, onProgress) {
+  return new Promise((resolve, reject) => {
+    const upload = new Upload(file, {
+      endpoint: "https://kcqrsptahskzsmhnlfjn.storage.supabase.co/storage/v1/upload/resumable",
+      retryDelays: [0, 3000, 5000, 10000, 20000],
+      headers: {
+        authorization: "Bearer " + accessToken,
+        apikey: supabase.supabaseKey,
+        "x-upsert": "false",
+      },
+      metadata: {
+        bucketName: BUCKET,
+        objectName: storagePath,
+        contentType,
+        cacheControl: "3600",
+      },
+      chunkSize: 6 * 1024 * 1024,
+      uploadDataDuringCreation: true,
+      removeFingerprintOnSuccess: true,
+      onError: reject,
+      onProgress: (bytesUploaded, bytesTotal) => {
+        onProgress(bytesUploaded, bytesTotal);
+      },
+      onSuccess: () => resolve(),
+    });
+
+    upload.findPreviousUploads()
+      .then((previousUploads) => {
+        if (previousUploads.length) upload.resumeFromPreviousUpload(previousUploads[0]);
+        upload.start();
+      })
+      .catch(reject);
+  });
 }
 
 function friendlyError(error) {
@@ -72,6 +133,8 @@ export default function LibraryScreen() {
   const [documents, setDocuments] = useState([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadingFile, setUploadingFile] = useState("");
   const [libraryError, setLibraryError] = useState("");
   const [libraryNotice, setLibraryNotice] = useState("");
   const [librarySearch, setLibrarySearch] = useState("");
@@ -112,26 +175,39 @@ export default function LibraryScreen() {
         setLibraryError("Please sign in to view your personal library.");
         return;
       }
+
       setUserId(currentUser.id);
-      const { data, error } = await supabase.storage
-        .from(BUCKET)
-        .list(currentUser.id, {
-          limit: 100,
-          offset: 0,
-          sortBy: { column: "created_at", order: "desc" },
-        });
-      if (error) throw error;
-      const items = (data || [])
-        .filter((item) => item && item.name && item.id)
-        .map((item) => ({
-          ...item,
-          path: currentUser.id + "/" + item.name,
-          displayName: displayFileName(item.name),
-          extension: getExtension(displayFileName(item.name)),
-          size: item.metadata?.size || item.metadata?.contentLength || 0,
-          mimeType: item.metadata?.mimetype || item.metadata?.contentType || "",
-          createdAt: item.created_at || item.updated_at || null,
-        }));
+      const allItems = [];
+      const pageSize = 100;
+      let offset = 0;
+      let hasMore = true;
+
+      while (hasMore) {
+        const { data, error } = await supabase.storage
+          .from(BUCKET)
+          .list(currentUser.id, {
+            limit: pageSize,
+            offset,
+            sortBy: { column: "created_at", order: "desc" },
+          });
+        if (error) throw error;
+
+        const page = data || [];
+        allItems.push(...page.filter((item) => item && item.name && item.id !== null));
+        hasMore = page.length === pageSize;
+        offset += page.length;
+      }
+
+      const items = allItems.map((item) => ({
+        ...item,
+        path: currentUser.id + "/" + item.name,
+        displayName: displayFileName(item.name),
+        extension: getExtension(displayFileName(item.name)),
+        size: item.metadata?.size || item.metadata?.contentLength || 0,
+        mimeType: item.metadata?.mimetype || item.metadata?.contentType || "",
+        createdAt: item.created_at || item.updated_at || null,
+      }));
+
       setDocuments(items);
     } catch (error) {
       setLibraryError(friendlyError(error));
@@ -157,81 +233,80 @@ export default function LibraryScreen() {
   async function uploadSelectedDocuments() {
     setLibraryError("");
     setLibraryNotice("");
+    let uploadedCount = 0;
+    let temporaryFiles = [];
+
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: [
-          "application/pdf",
-          "application/epub+zip",
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          "application/msword",
-          "text/plain",
-          "application/rtf",
-        ],
+        type: "*/*",
         multiple: true,
         copyToCacheDirectory: true,
       });
       if (result.canceled || !result.assets?.length) return;
 
       setUploading(true);
-      const { data: userResult, error: userError } = await supabase.auth.getUser();
-      if (userError) throw userError;
-      const currentUser = userResult?.user;
-      if (!currentUser) throw new Error("Please sign in before uploading documents.");
+      setUploadProgress(0);
+      setUploadingFile("");
 
-      let uploadedCount = 0;
-      for (const asset of result.assets) {
+      const { data: sessionResult, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const session = sessionResult?.session;
+      if (!session?.access_token) throw new Error("Your session has expired. Please sign in again.");
+
+      for (let index = 0; index < result.assets.length; index += 1) {
+        const asset = result.assets[index];
         const extension = getExtension(asset.name);
         if (!ALLOWED_EXTENSIONS.includes(extension)) {
-          throw new Error(asset.name + " is not a supported file. Choose PDF, EPUB, DOCX, DOC, TXT or RTF.");
+          throw new Error(asset.name + " is not a supported book or document format.");
         }
-        if (asset.size && asset.size > MAX_FILE_SIZE) {
-          throw new Error(asset.name + " is larger than the 50 MB limit.");
+
+        const file = Platform.OS === "web" ? asset.file : new ExpoFile(asset.uri);
+        if (!file) throw new Error("The selected file could not be accessed. Please choose it again.");
+
+        if (Platform.OS !== "web") temporaryFiles.push(file);
+
+        const fileSize = Number(asset.size || file.size || 0);
+        if (!fileSize) throw new Error("The size of " + asset.name + " could not be read.");
+        if (fileSize > MAX_FILE_SIZE) {
+          throw new Error(asset.name + " is larger than the 50 MB limit. Please choose a smaller copy.");
         }
 
         const safeName = asset.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-150);
         const uniqueName =
           Date.now().toString() + "_" +
           Math.random().toString(36).slice(2, 10) + "__" + safeName;
-        const storagePath = currentUser.id + "/" + uniqueName;
+        const storagePath = session.user.id + "/" + uniqueName;
+        const contentType = getMimeType(extension, asset.mimeType);
 
-        let fileBody;
-        if (Platform.OS === "web" && asset.file) {
-          fileBody = asset.file;
-        } else {
-          const localResponse = await fetch(asset.uri);
-          if (!localResponse.ok) {
-            throw new Error("Could not read " + asset.name + " from your device.");
-          }
-          fileBody = await localResponse.arrayBuffer();
-        }
+        setUploadingFile(asset.name);
+        setUploadProgress(0);
 
-        const contentType = asset.mimeType || (
-          extension === "pdf" ? "application/pdf" :
-          extension === "epub" ? "application/epub+zip" :
-          extension === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" :
-          extension === "doc" ? "application/msword" :
-          extension === "rtf" ? "application/rtf" : "text/plain"
-        );
-
-        const { error } = await supabase.storage.from(BUCKET).upload(storagePath, fileBody, {
-          contentType,
-          cacheControl: "3600",
-          upsert: false,
+        await uploadWithTus(file, storagePath, contentType, session.access_token, (sent, total) => {
+          setUploadProgress(total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0);
         });
-        if (error) throw error;
+
         uploadedCount += 1;
       }
 
+      await loadDocuments();
       setLibraryNotice(
         uploadedCount === 1
-          ? "Your document has been added to My Library."
-          : uploadedCount + " documents have been added to My Library."
+          ? "Your book has been uploaded and added to My Library."
+          : uploadedCount + " books and documents have been uploaded to My Library."
       );
-      await loadDocuments();
     } catch (error) {
+      if (uploadedCount > 0) {
+        await loadDocuments();
+        setLibraryNotice(uploadedCount + " file(s) uploaded successfully before the next file failed.");
+      }
       setLibraryError(friendlyError(error));
     } finally {
+      temporaryFiles.forEach((file) => {
+        try { if (file.exists) file.delete(); } catch (_) {}
+      });
       setUploading(false);
+      setUploadProgress(0);
+      setUploadingFile("");
     }
   }
 
@@ -360,7 +435,7 @@ export default function LibraryScreen() {
           <View style={[styles.uploadIcon, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.uploadIconText, { color: colors.gold }]}>＋</Text></View>
           <View style={styles.uploadCopy}>
             <Text style={[styles.uploadTitle, { color: colors.text }]}>{uploading ? "Adding to your library..." : "Add books & documents"}</Text>
-            <Text style={[styles.uploadDescription, { color: colors.muted }]}>Choose files from your device · Up to 50 MB each</Text>
+            <Text style={[styles.uploadDescription, { color: colors.muted }]}>{uploading ? (uploadingFile + " · " + uploadProgress + "% uploaded") : "Select multiple downloaded books or documents · Up to 50 MB each"}</Text>
           </View>
           {uploading ? <ActivityIndicator color={colors.gold} /> : <Text style={[styles.uploadArrow, { color: colors.gold }]}>›</Text>}
         </TouchableOpacity>

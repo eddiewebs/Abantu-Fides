@@ -642,10 +642,8 @@ export default function LanguageDashboardScreen({
             ]}
           >
             {allKnownLessonsComplete
-              ? 'You have completed all lessons with configured totals in
-this pathway.'
-              : 'Complete lessons and assessments to earn learning
-milestones.'}
+              ? 'You have completed all lessons with configured totals in this pathway.'
+              : 'Complete lessons and assessments to earn learning milestones.'}
           </Text>
         </View>
       </View>

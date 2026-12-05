@@ -463,11 +463,11 @@ const LESSONS = [
   }
 ];
 const REFERENCES = [
-  "Rosenthal, Franz. A Grammar of Biblical Aramaic. 7th revised ed. Wiesbaden: Harrassowitz, 2006.",
-  "Kaufman, Stephen A. The Akkadian Influences on Aramaic. Chicago: University of Chicago Press, 1974.",
-  "Muraoka, Takamitsu. A Biblical Hebrew and Aramaic Lexicon. (Consult a dedicated Biblical Aramaic lexicon alongside the grammar.)",
-  "Brown, Francis, S. R. Driver, and Charles A. Briggs. A Hebrew and English Lexicon of the Old Testament. Oxford: Clarendon Press, 1907. Use with caution and verify Aramaic entries against specialist resources.",
-  "Biblia Hebraica Stuttgartensia. Edited by Karl Elliger and Wilhelm Rudolph. Stuttgart: Deutsche Bibelgesellschaft, 1997. Consult the Aramaic passages in Ezra, Daniel and Jeremiah."
+  'Rosenthal, Franz. A Grammar of Biblical Aramaic. 7th expanded ed. Wiesbaden: Harrassowitz, 2006.',
+  'Greenspahn, Frederick E. An Introduction to Aramaic. Corrected 2nd ed. Atlanta: Society of Biblical Literature, 2007.',
+  'Muraoka, Takamitsu. A Biblical Aramaic Reader: With an Outline Grammar. Leuven: Peeters, 2015.',
+  'Cook, Edward. Biblical Aramaic and Related Dialects: An Introduction. Cambridge: Cambridge University Press, 2022.',
+  'Biblia Hebraica Stuttgartensia. Edited by Karl Elliger and Wilhelm Rudolph. Stuttgart: Deutsche Bibelgesellschaft, 1997. Consult Ezra, Daniel and Jeremiah.'
 ];
 
 export default function BiblicalAramaicB01Screen({ onBack }) {
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
   header: { marginBottom: 18 },
   brand: { fontFamily: FONTS.heading, fontSize: 10, fontWeight: 'bold', letterSpacing: 2 },
   heading: { fontFamily: FONTS.heading, fontSize: 25, fontWeight: 'bold', marginTop: 8 },
-  hebrewTitle: { fontSize: 19, marginTop: 7, textAlign: 'right' },
+  aramaicTitle: { fontSize: 19, marginTop: 7, textAlign: 'right' },
   intro: { fontFamily: FONTS.body, fontSize: 13, lineHeight: 20, marginTop: 8 },
   progressCard: { borderRadius: 18, padding: 18, marginBottom: 17 },
   progressEyebrow: { color: '#E3C58E', fontSize: 10, fontWeight: 'bold', letterSpacing: 1.8 },

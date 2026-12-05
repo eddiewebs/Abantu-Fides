@@ -128,10 +128,10 @@ const LANGUAGE_CONFIG = {
       {
         id: 'B03',
         title: 'Intermediate Biblical Aramaic',
-        subtitle: 'Reading and grammatical development',
-        totalLessons: null,
-        storageKey: null,
-        status: 'planned',
+        subtitle: 'Verbal stems, clause syntax and guided biblical reading',
+        totalLessons: 10,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_ARAMAIC_B03_PROGRESS',
+        status: 'available',
       },
       {
         id: 'B04',

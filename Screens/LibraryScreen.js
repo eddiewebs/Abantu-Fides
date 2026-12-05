@@ -15,6 +15,7 @@ import {
 
 import { WebView } from "react-native-webview";
 import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
@@ -134,18 +135,54 @@ function isGutenbergDownloadUrl(url = "") {
     /\.(?:epub|mobi|azw3?|kfx|pdf|zip|txt|rtf|docx?)(?:$|[?#])/i.test(url);
 }
 
+function localLibraryDirectory(userId) {
+  const root = FileSystem.documentDirectory;
+  if (!root) throw new Error("This device does not provide app document storage.");
+  return root + "fides-library/" + userId + "/";
+}
+
+function localDocumentUri(userId, storageName) {
+  return localLibraryDirectory(userId) + storageName.replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
+async function ensureLocalDirectory(userId) {
+  const directory = localLibraryDirectory(userId);
+  const info = await FileSystem.getInfoAsync(directory);
+  if (!info.exists) {
+    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+  }
+  return directory;
+}
+
+function cleanTextDocument(value, extension) {
+  if (extension === "rtf") {
+    return value
+      .replace(/\\\\'[0-9a-f]{2}/gi, " ")
+      .replace(/\\\\par[d]?/gi, "\n\n")
+      .replace(/\\\\'[a-z]+-?\\d* ?/gi, "")
+      .replace(/[{}]/g, "")
+      .replace(/\\\\[a-z]+-?\\d* ?/gi, "")
+      .trim();
+  }
+  return value;
+}
+
 export default function LibraryScreen() {
   const { colors } = useTheme();
   const webViewRef = useRef(null);
   const [activeTab, setActiveTab] = useState("Discover");
   const [searchQuery, setSearchQuery] = useState("");
   const [readerUrl, setReaderUrl] = useState("");
+  const [readerText, setReaderText] = useState("");
+  const [readerKind, setReaderKind] = useState("web");
+  const [readerOffline, setReaderOffline] = useState(false);
   const [pageTitle, setPageTitle] = useState("Project Gutenberg");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [canGoBack, setCanGoBack] = useState(false);
 
   const [documents, setDocuments] = useState([]);
+  const [cachedPaths, setCachedPaths] = useState({});
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -187,6 +224,8 @@ export default function LibraryScreen() {
 
   function closeReader() {
     setReaderUrl("");
+    setReaderText("");
+    setReaderKind("web");
     setCanGoBack(false);
     setLoadError("");
   }
@@ -311,6 +350,14 @@ export default function LibraryScreen() {
           Math.random().toString(36).slice(2, 10) + "__" + safeName;
         const storagePath = session.user.id + "/" + uniqueName;
 
+        // Keep a permanent on-device copy at the same time as the cloud upload.
+        if (Platform.OS !== "web") {
+          await ensureLocalDirectory(session.user.id);
+          const offlineUri = localDocumentUri(session.user.id, uniqueName);
+          await FileSystem.copyAsync({ from: asset.uri, to: offlineUri });
+          setCachedPaths((previous) => ({ ...previous, [storagePath]: true }));
+        }
+
         setUploadingFile(asset.name);
         setUploadProgress(0);
 
@@ -344,21 +391,53 @@ export default function LibraryScreen() {
     try {
       setLibraryError("");
       setLoadError("");
+      setReaderText("");
       setLoading(true);
+      const { data: userResult, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const currentUserId = userResult?.user?.id;
+      if (!currentUserId) throw new Error("Please sign in to open your library.");
 
-      const { data, error } = await supabase.storage
-        .from(BUCKET)
-        .createSignedUrl(item.path, 3600);
-      if (error) throw error;
-      if (!data?.signedUrl) {
-        throw new Error("A secure reading link could not be created.");
+      await ensureLocalDirectory(currentUserId);
+      const localUri = localDocumentUri(currentUserId, item.name);
+      let localInfo = await FileSystem.getInfoAsync(localUri);
+      let cameFromOfflineCopy = Boolean(localInfo.exists && localInfo.size > 0);
+
+      if (!cameFromOfflineCopy) {
+        const { data, error } = await supabase.storage
+          .from(BUCKET)
+          .createSignedUrl(item.path, 3600);
+        if (error) throw error;
+        if (!data?.signedUrl) throw new Error("A secure reading link could not be created.");
+
+        const downloaded = await FileSystem.downloadAsync(data.signedUrl, localUri);
+        if (downloaded.status < 200 || downloaded.status >= 300) {
+          throw new Error("The book could not be saved to this device. Please try again while online.");
+        }
+        localInfo = await FileSystem.getInfoAsync(localUri);
+        if (!localInfo.exists || !localInfo.size) {
+          throw new Error("The saved book is empty or incomplete. Please try again.");
+        }
+        setLibraryNotice("Saved " + item.displayName + " on this device. It is now available offline.");
       }
 
-      // Open the signed private file URL in the Library's own WebView.
-      // Do not use Linking.openURL here: that hands the file to another app/browser.
+      setCachedPaths((previous) => ({ ...previous, [item.path]: true }));
       setPageTitle(item.displayName);
       setCanGoBack(false);
-      setReaderUrl(data.signedUrl);
+      setReaderOffline(cameFromOfflineCopy || !navigator.onLine);
+
+      if (["txt", "md", "rtf"].includes(item.extension)) {
+        const rawText = await FileSystem.readAsStringAsync(localUri);
+        setReaderText(cleanTextDocument(rawText, item.extension));
+        setReaderKind("text");
+        setReaderUrl("local-text://" + encodeURIComponent(item.name));
+        setLoading(false);
+        return;
+      }
+
+      setReaderKind("file");
+      setReaderUrl(localUri);
+      setLoading(false);
     } catch (error) {
       setLoading(false);
       setLibraryError("Unable to open this file. " + friendlyError(error));
@@ -371,6 +450,16 @@ export default function LibraryScreen() {
         setLibraryError("");
         const { error } = await supabase.storage.from(BUCKET).remove([item.path]);
         if (error) throw error;
+        if (userId && Platform.OS !== "web") {
+          const localUri = localDocumentUri(userId, item.name);
+          const localInfo = await FileSystem.getInfoAsync(localUri);
+          if (localInfo.exists) await FileSystem.deleteAsync(localUri, { idempotent: true });
+        }
+        setCachedPaths((previous) => {
+          const next = { ...previous };
+          delete next[item.path];
+          return next;
+        });
         setDocuments((current) => current.filter((document) => document.path !== item.path));
         setLibraryNotice("The file has been removed from your library.");
       } catch (error) {
@@ -403,6 +492,25 @@ export default function LibraryScreen() {
     });
   }, [documents, libraryFilter, librarySearch]);
 
+  if (readerUrl && readerKind === "text") {
+    return (
+      <View style={[styles.readerScreen, { backgroundColor: colors.background }]}>
+        <View style={[styles.readerHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={closeReader} style={[styles.readerBackButton, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.readerBackText, { color: colors.burgundy }]}>‹</Text></TouchableOpacity>
+          <View style={styles.readerHeading}>
+            <Text style={[styles.readerTitle, { color: colors.text }]} numberOfLines={1}>{pageTitle}</Text>
+            <Text style={[styles.readerSubtitle, { color: colors.muted }]}>{readerOffline ? "Saved on this device · Offline ready" : "Saved in your FIDES library"}</Text>
+          </View>
+          <TouchableOpacity onPress={closeReader} style={styles.doneButton}><Text style={[styles.doneButtonText, { color: colors.gold }]}>Library</Text></TouchableOpacity>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 18 }}>
+          <Text selectable style={{ color: colors.text, fontSize: 15, lineHeight: 25 }}>{readerText}</Text>
+        </ScrollView>
+        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>Private FIDES copy · Stored on this device for offline reading.</Text></View>
+      </View>
+    );
+  }
+
   if (readerUrl) {
     return (
       <View style={[styles.readerScreen, { backgroundColor: colors.background }]}>
@@ -420,6 +528,13 @@ export default function LibraryScreen() {
         </View>
         {loading && <View style={[styles.loadingBar, { backgroundColor: colors.surfaceAlt }]}><ActivityIndicator size="small" color={colors.gold} /><Text style={[styles.loadingText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Loading catalogue..." : "Opening book inside FIDES..."}</Text></View>}
         {!!loadError && <View style={[styles.errorNotice, { backgroundColor: colors.surface }]}><Text style={[styles.bodyText, { color: colors.muted }]}>{loadError}</Text><TouchableOpacity onPress={() => webViewRef.current?.reload()}><Text style={[styles.retryText, { color: colors.gold }]}>Try again</Text></TouchableOpacity></View>}
+        {readerKind === "file" ? (
+          <View style={[styles.errorNotice, { backgroundColor: colors.surface, margin: 16 }]}>
+            <Text style={[styles.noticeTitle, { color: colors.text }]}>Saved on this device</Text>
+            <Text style={[styles.bodyText, { color: colors.muted }]}>This file is safely stored in your FIDES library and will not be downloaded again. The current Expo Snack reader cannot display this file type inside Android yet. PDF and EPUB page reading needs the dedicated in-app reader module; your saved copy is ready for that reader.</Text>
+            <Text style={[styles.readerFooterText, { color: colors.gold, marginTop: 10 }]}>Offline copy available · {pageTitle}</Text>
+          </View>
+        ) : (
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}
@@ -459,6 +574,7 @@ export default function LibraryScreen() {
           allowsBackForwardNavigationGestures
           startInLoadingState
         />
+        )}
         <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Source: Project Gutenberg · Book rights and notices remain with the source." : "Private FIDES library · Secure temporary reading link."}</Text></View>
       </View>
     );
@@ -543,6 +659,7 @@ export default function LibraryScreen() {
                       <Text style={[styles.documentTitle, { color: colors.text }]} numberOfLines={2}>{item.displayName}</Text>
                       <Text style={[styles.documentMeta, { color: colors.muted }]}>{isBook ? "BOOK" : "DOCUMENT"} · {formatSize(item.size)}</Text>
                       <Text style={[styles.documentDate, { color: colors.muted }]}>{formatDate(item.createdAt)}</Text>
+                      {cachedPaths[item.path] && <Text style={{ color: colors.gold, fontSize: 9, fontWeight: "bold", marginTop: 4 }}>● SAVED OFFLINE</Text>}
                     </View>
                     <Text style={[styles.openArrow, { color: colors.gold }]}>›</Text>
                   </TouchableOpacity>

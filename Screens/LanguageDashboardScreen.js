@@ -120,10 +120,10 @@ const LANGUAGE_CONFIG = {
       {
         id: 'B02',
         title: 'Elementary Biblical Aramaic',
-        subtitle: 'Vocabulary and basic grammar',
-        totalLessons: null,
-        storageKey: null,
-        status: 'planned',
+        subtitle: 'Noun states, suffixes, verbal forms and guided reading',
+        totalLessons: 10,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_ARAMAIC_B02_PROGRESS',
+        status: 'available',
       },
       {
         id: 'B03',

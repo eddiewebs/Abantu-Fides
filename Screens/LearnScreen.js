@@ -20,6 +20,7 @@ import BiblicalHebrewB03Screen from './BiblicalHebrewB03Screen';
 import BiblicalHebrewB04Screen from './BiblicalHebrewB04Screen';
 import BiblicalAramaicB01Screen from './BiblicalAramaicB01Screen';
 import BiblicalAramaicB02Screen from './BiblicalAramaicB02Screen';
+import BiblicalAramaicB03Screen from './BiblicalAramaicB03Screen';
 
 export default function LearnScreen() {
   const { colors } = useTheme();
@@ -61,6 +62,7 @@ export default function LearnScreen() {
         language="biblicalAramaic"
         onOpenB01={() => setActiveScreen('aramaicB01')}
         onOpenB02={() => setActiveScreen('aramaicB02')}
+        onOpenB03={() => setActiveScreen('aramaicB03')}
       />
     );
   }
@@ -71,6 +73,10 @@ export default function LearnScreen() {
 
   if (activeScreen === 'aramaicB02') {
     return <BiblicalAramaicB02Screen onBack={backTo('aramaicDashboard')} />;
+  }
+
+  if (activeScreen === 'aramaicB03') {
+    return <BiblicalAramaicB03Screen onBack={backTo('aramaicDashboard')} />;
   }
 
   if (activeScreen === 'hebrewDashboard') {

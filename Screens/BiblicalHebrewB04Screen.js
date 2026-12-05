@@ -103,9 +103,9 @@ const LESSONS = [
     objective: 'Recognise major forms of poetic parallelism and interpret imagery without flattening poetic meaning.',
     explanation: 'Hebrew poetry frequently uses parallel lines whose relationships may be synonymous, antithetic, synthetic, climactic or otherwise complementary. These labels are analytical aids, not rigid boxes. Attend to line structure, sound, imagery, lexical repetition and the poem’s larger movement.',
     examples: [
-      'תְּקַבֵּל — təqabbēl — you receive (illustrative verbal form; not a poetic quotation)',
-      'שָׁמַיִם — šāmayim — heavens',
-      'אָרֶץ — ʾāreṣ — earth/land',
+      'יְהוָה רֹעִי — YHWH rōʿî — YHWH is my shepherd (Psalm 23:1)',
+      'יַרְבִּיצֵנִי — yarbiṣēnî — he makes me lie down (Psalm 23:2)',
+      'עַל־מֵי מְנֻחוֹת — ʿal-mê mənûḥōṯ — beside waters of rest (Psalm 23:2)',
       'Parallelism is a relationship between poetic lines, not simply two identical words.',
     ],
     questions: [
@@ -325,7 +325,7 @@ export default function BiblicalHebrewB04Screen({ onBack }) {
         <Text style={[styles.heading, { color: palette.burgundy }]}>Advanced Biblical Hebrew</Text>
         <Text style={[styles.hebrewTitle, { color: palette.text }]}>עִבְרִית מִקְרָאִית</Text>
         <Text style={[styles.intro, { color: palette.muted }]}>
-          A structured study of verbal morphology, derived stems, weak verbs and guided reading.
+          An advanced academic study of Hebrew syntax, discourse, poetry, textual criticism and exegetical method.
         </Text>
       </View>
 

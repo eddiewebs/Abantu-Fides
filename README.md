@@ -20,6 +20,6 @@ ABANTU FIDES is a Biblical Language Academy and learning platform for theology s
 
 ## Current development environment
 
-The working application is a React Native project developed in Expo Snack. Supabase is used for authentication and student profiles.
+The working application is a React Native project developed in Expo Snack. Supabase is used for authentication, student profiles, and private library storage. The Library screen uses `expo-document-picker`, `react-native-webview`, and `tus-js-client` for multi-file selection, in-app catalogue browsing, and resumable chunked uploads. Add `tus-js-client` to the Expo Snack dependencies whenever syncing the Library source.
 
 The repository is the canonical source of truth for exact source code and version history. See the source file register before making or replacing files.

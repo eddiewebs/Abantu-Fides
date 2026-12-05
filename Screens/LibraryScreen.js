@@ -16,7 +16,6 @@ import {
 
 import { WebView } from "react-native-webview";
 import * as DocumentPicker from "expo-document-picker";
-import { File as ExpoFile } from "expo-file-system";
 import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
@@ -234,7 +233,6 @@ export default function LibraryScreen() {
     setLibraryError("");
     setLibraryNotice("");
     let uploadedCount = 0;
-    let temporaryFiles = [];
 
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -260,10 +258,16 @@ export default function LibraryScreen() {
           throw new Error(asset.name + " is not a supported book or document format.");
         }
 
-        const file = Platform.OS === "web" ? asset.file : new ExpoFile(asset.uri);
+        const contentType = getMimeType(extension, asset.mimeType);
+        const file = Platform.OS === "web"
+          ? asset.file
+          : {
+              uri: asset.uri,
+              name: asset.name,
+              type: contentType,
+              size: asset.size,
+            };
         if (!file) throw new Error("The selected file could not be accessed. Please choose it again.");
-
-        if (Platform.OS !== "web") temporaryFiles.push(file);
 
         const fileSize = Number(asset.size || file.size || 0);
         if (!fileSize) throw new Error("The size of " + asset.name + " could not be read.");
@@ -276,7 +280,6 @@ export default function LibraryScreen() {
           Date.now().toString() + "_" +
           Math.random().toString(36).slice(2, 10) + "__" + safeName;
         const storagePath = session.user.id + "/" + uniqueName;
-        const contentType = getMimeType(extension, asset.mimeType);
 
         setUploadingFile(asset.name);
         setUploadProgress(0);
@@ -301,9 +304,6 @@ export default function LibraryScreen() {
       }
       setLibraryError(friendlyError(error));
     } finally {
-      temporaryFiles.forEach((file) => {
-        try { if (file.exists) file.delete(); } catch (_) {}
-      });
       setUploading(false);
       setUploadProgress(0);
       setUploadingFile("");

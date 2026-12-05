@@ -313,19 +313,24 @@ export default function LibraryScreen() {
   async function openPersonalDocument(item) {
     try {
       setLibraryError("");
+      setLoadError("");
+      setLoading(true);
+
       const { data, error } = await supabase.storage
         .from(BUCKET)
-        .createSignedUrl(item.path, 120);
+        .createSignedUrl(item.path, 3600);
       if (error) throw error;
-      if (!data?.signedUrl) throw new Error("A secure reading link could not be created.");
-
-      if (Platform.OS === "web") {
-        await Linking.openURL(data.signedUrl);
-        return;
+      if (!data?.signedUrl) {
+        throw new Error("A secure reading link could not be created.");
       }
 
-      await Linking.openURL(data.signedUrl);
+      // Open the signed private file URL in the Library's own WebView.
+      // Do not use Linking.openURL here: that hands the file to another app/browser.
+      setPageTitle(item.displayName);
+      setCanGoBack(false);
+      setReaderUrl(data.signedUrl);
     } catch (error) {
+      setLoading(false);
       setLibraryError("Unable to open this file. " + friendlyError(error));
     }
   }
@@ -404,7 +409,7 @@ export default function LibraryScreen() {
           allowsBackForwardNavigationGestures
           startInLoadingState
         />
-        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>Source: Project Gutenberg · Book rights and notices remain with the source.</Text></View>
+        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Source: Project Gutenberg · Book rights and notices remain with the source." : "Private FIDES library · Secure temporary reading link."}</Text></View>
       </View>
     );
   }

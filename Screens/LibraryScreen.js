@@ -15,7 +15,7 @@ import {
 
 import { WebView } from "react-native-webview";
 import * as DocumentPicker from "expo-document-picker";
-import { File, Directory, Paths } from "expo-file-system";
+import { File as ExpoFile, Directory, Paths } from "expo-file-system";
 import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
@@ -140,7 +140,7 @@ function localLibraryDirectory(userId) {
 }
 
 function localDocumentUri(userId, storageName) {
-  return new File(
+  return new ExpoFile(
     localLibraryDirectory(userId),
     storageName.replace(/[^a-zA-Z0-9._-]/g, "_")
   ).uri;
@@ -278,7 +278,7 @@ export default function LibraryScreen() {
       if (Platform.OS !== "web") {
         const cacheEntries = await Promise.all(items.map(async (item) => {
           try {
-            const localInfo = await Promise.resolve(new File(localDocumentUri(currentUser.id, item.name)).info);
+            const localInfo = await Promise.resolve(new ExpoFile(localDocumentUri(currentUser.id, item.name)).info);
             return localInfo.exists && localInfo.size > 0 ? [item.path, true] : null;
           } catch {
             return null;
@@ -363,7 +363,7 @@ export default function LibraryScreen() {
         if (Platform.OS !== "web") {
           await ensureLocalDirectory(session.user.id);
           const offlineUri = localDocumentUri(session.user.id, uniqueName);
-          await new File(asset.uri).copy(new File(offlineUri));
+          await new ExpoFile(asset.uri).copy(new ExpoFile(offlineUri));
           setCachedPaths((previous) => ({ ...previous, [storagePath]: true }));
         }
 
@@ -409,7 +409,7 @@ export default function LibraryScreen() {
 
       await ensureLocalDirectory(currentUserId);
       const localUri = localDocumentUri(currentUserId, item.name);
-      let localInfo = new File(localUri).info;
+      let localInfo = new ExpoFile(localUri).info;
       let cameFromOfflineCopy = Boolean(localInfo.exists && localInfo.size > 0);
 
       if (!cameFromOfflineCopy) {
@@ -419,8 +419,8 @@ export default function LibraryScreen() {
         if (error) throw error;
         if (!data?.signedUrl) throw new Error("A secure reading link could not be created.");
 
-        await File.downloadFileAsync(data.signedUrl, new File(localUri));
-        localInfo = new File(localUri).info;
+        await ExpoFile.downloadFileAsync(data.signedUrl, new ExpoFile(localUri));
+        localInfo = new ExpoFile(localUri).info;
         if (!localInfo.exists || !localInfo.size) {
           throw new Error("The saved book is empty or incomplete. Please try again.");
         }
@@ -433,7 +433,7 @@ export default function LibraryScreen() {
       setReaderOffline(cameFromOfflineCopy);
 
       if (["txt", "md", "rtf"].includes(item.extension)) {
-        const rawText = await new File(localUri).text();
+        const rawText = await new ExpoFile(localUri).text();
         setReaderText(cleanTextDocument(rawText, item.extension));
         setReaderKind("text");
         setReaderUrl("local-text://" + encodeURIComponent(item.name));
@@ -458,7 +458,7 @@ export default function LibraryScreen() {
         if (error) throw error;
         if (userId && Platform.OS !== "web") {
           const localUri = localDocumentUri(userId, item.name);
-          const localFile = new File(localUri);
+          const localFile = new ExpoFile(localUri);
           if (localFile.exists) localFile.delete();
         }
         setCachedPaths((previous) => {

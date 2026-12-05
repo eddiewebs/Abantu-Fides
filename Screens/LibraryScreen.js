@@ -11,7 +11,6 @@ import {
   BackHandler,
   Platform,
   Alert,
-  Linking,
 } from "react-native";
 
 import { WebView } from "react-native-webview";
@@ -118,6 +117,23 @@ function friendlyError(error) {
   return message;
 }
 
+function getGutenbergReadableUrl(downloadUrl) {
+  try {
+    const parsed = new URL(downloadUrl);
+    if (!/(^|\.)gutenberg\.org$/i.test(parsed.hostname)) return null;
+    const match = parsed.pathname.match(/\/(?:ebooks|files|cache\/epub)\/(\d+)(?:\/|$|\.)/i);
+    if (!match) return null;
+    return "https://www.gutenberg.org/ebooks/" + match[1] + ".html.images";
+  } catch {
+    return null;
+  }
+}
+
+function isGutenbergDownloadUrl(url = "") {
+  return /(^|\.)gutenberg\.org/i.test(url) &&
+    /\.(?:epub|mobi|azw3?|kfx|pdf|zip|txt|rtf|docx?)(?:$|[?#])/i.test(url);
+}
+
 export default function LibraryScreen() {
   const { colors } = useTheme();
   const webViewRef = useRef(null);
@@ -153,6 +169,20 @@ export default function LibraryScreen() {
       return;
     }
     openGutenberg("https://www.gutenberg.org/ebooks/search/?query=" + encodeURIComponent(query));
+  }
+
+  function openGutenbergDownload(downloadUrl) {
+    const readableUrl = getGutenbergReadableUrl(downloadUrl);
+    setLoading(false);
+    if (!readableUrl) {
+      setLoadError("This download does not have a recognised online reading edition. Return to the catalogue and choose an HTML or Read Online option.");
+      return;
+    }
+    setLoadError("");
+    setPageTitle("Reading Project Gutenberg book");
+    setCanGoBack(false);
+    setLoading(true);
+    setReaderUrl(readableUrl);
   }
 
   function closeReader() {
@@ -388,7 +418,7 @@ export default function LibraryScreen() {
             <Text style={[styles.doneButtonText, { color: colors.gold }]}>Library</Text>
           </TouchableOpacity>
         </View>
-        {loading && <View style={[styles.loadingBar, { backgroundColor: colors.surfaceAlt }]}><ActivityIndicator size="small" color={colors.gold} /><Text style={[styles.loadingText, { color: colors.muted }]}>Loading book catalogue...</Text></View>}
+        {loading && <View style={[styles.loadingBar, { backgroundColor: colors.surfaceAlt }]}><ActivityIndicator size="small" color={colors.gold} /><Text style={[styles.loadingText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Loading catalogue..." : "Opening book inside FIDES..."}</Text></View>}
         {!!loadError && <View style={[styles.errorNotice, { backgroundColor: colors.surface }]}><Text style={[styles.bodyText, { color: colors.muted }]}>{loadError}</Text><TouchableOpacity onPress={() => webViewRef.current?.reload()}><Text style={[styles.retryText, { color: colors.gold }]}>Try again</Text></TouchableOpacity></View>}
         <WebView
           ref={webViewRef}
@@ -404,8 +434,28 @@ export default function LibraryScreen() {
           onError={() => { setLoading(false); setLoadError("The catalogue could not load. Check your internet connection and try again."); }}
           onHttpError={(event) => { if (event.nativeEvent.statusCode >= 400) { setLoading(false); setLoadError("This page is unavailable right now. Try another book or search again."); } }}
           onNavigationStateChange={(navigation) => { setCanGoBack(navigation.canGoBack); if (navigation.title && navigation.title !== "about:blank") setPageTitle(navigation.title); }}
-          onOpenWindow={(event) => { const targetUrl = event.nativeEvent.targetUrl; if (targetUrl && /^https?:\/\//i.test(targetUrl)) openGutenberg(targetUrl); }}
-          onShouldStartLoadWithRequest={(request) => /^https?:\/\//i.test(request.url)}
+          onOpenWindow={(event) => {
+            const targetUrl = event.nativeEvent.targetUrl;
+            if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+            if (isGutenbergDownloadUrl(targetUrl)) openGutenbergDownload(targetUrl);
+            else openGutenberg(targetUrl);
+          }}
+          onFileDownload={(event) => {
+            const downloadUrl = event.nativeEvent.downloadUrl;
+            if (downloadUrl) openGutenbergDownload(downloadUrl);
+            else {
+              setLoading(false);
+              setLoadError("FIDES stopped an external download. Choose the book's Read Online or HTML edition instead.");
+            }
+          }}
+          onShouldStartLoadWithRequest={(request) => {
+            if (!/^https?:\/\//i.test(request.url)) return false;
+            if (request.isTopFrame !== false && isGutenbergDownloadUrl(request.url)) {
+              openGutenbergDownload(request.url);
+              return false;
+            }
+            return true;
+          }}
           allowsBackForwardNavigationGestures
           startInLoadingState
         />

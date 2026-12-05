@@ -334,9 +334,8 @@ export default function BiblicalAramaicB03Screen({ onBack }) {
           אֲרָמִית מִקְרָאִית
         </Text>
         <Text style={[styles.intro, { color: palette.muted }]}>
-          Develop your understanding of noun forms, construct relationships,
-          suffixes and foundational verbal patterns through guided biblical
-          reading.
+          Develop your understanding of Aramaic verbal stems, non-finite forms,
+          clause relationships and discourse through guided biblical reading.
         </Text>
       </View>
 

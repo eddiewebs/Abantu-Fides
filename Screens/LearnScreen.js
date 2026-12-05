@@ -18,6 +18,7 @@ import BiblicalHebrewB01Screen from './BiblicalHebrewB01Screen';
 import BiblicalHebrewB02Screen from './BiblicalHebrewB02Screen';
 import BiblicalHebrewB03Screen from './BiblicalHebrewB03Screen';
 import BiblicalHebrewB04Screen from './BiblicalHebrewB04Screen';
+import BiblicalAramaicB01Screen from './BiblicalAramaicB01Screen';
 
 export default function LearnScreen() {
   const { colors } = useTheme();
@@ -51,6 +52,19 @@ export default function LearnScreen() {
         <KoineGreekB02Screen onBack={backTo('greekDashboard')} />
       </View>
     );
+  }
+
+  if (activeScreen === 'aramaicDashboard') {
+    return (
+      <LanguageDashboardScreen
+        language="biblicalAramaic"
+        onOpenB01={() => setActiveScreen('aramaicB01')}
+      />
+    );
+  }
+
+  if (activeScreen === 'aramaicB01') {
+    return <BiblicalAramaicB01Screen onBack={backTo('aramaicDashboard')} />;
   }
 
   if (activeScreen === 'hebrewDashboard') {
@@ -125,6 +139,7 @@ export default function LearnScreen() {
         icon="א"
         title="Biblical Aramaic"
         description="Discover the language of selected biblical passages."
+        onPress={() => setActiveScreen('aramaicDashboard')}
       />
 
       <View

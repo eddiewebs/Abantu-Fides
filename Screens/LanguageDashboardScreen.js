@@ -105,17 +105,17 @@ const LANGUAGE_CONFIG = {
 
   biblicalAramaic: {
     name: 'Biblical Aramaic',
-    nativeName: 'אֲרָמִית',
-    description: 'Prepare to explore the Aramaic portions of Scripture.',
-    sectionDescription: 'The future Biblical Aramaic learning pathway.',
+    nativeName: 'אֲרָמִית מִקְרָאִית',
+    description: 'Begin studying the Aramaic portions of Scripture.',
+    sectionDescription: 'Your Biblical Aramaic foundation pathway.',
     courses: [
       {
         id: 'B01',
         title: 'Foundations of Biblical Aramaic',
-        subtitle: 'Introduction to the language',
-        totalLessons: null,
-        storageKey: null,
-        status: 'planned',
+        subtitle: 'Script, pronunciation, vocabulary and basic grammar',
+        totalLessons: 10,
+        storageKey: 'ABANTU_FIDES_BIBLICAL_ARAMAIC_B01_PROGRESS',
+        status: 'available',
       },
       {
         id: 'B02',
@@ -142,7 +142,7 @@ const LANGUAGE_CONFIG = {
         status: 'planned',
       },
     ],
-  },
+  }
 };
 
 export default function LanguageDashboardScreen({

@@ -21,6 +21,7 @@ import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
 import DictionaryScreen from "./DictionaryScreen";
+import AdminBookManagementScreen from "./AdminBookManagementScreen";
 
 const TABS = ["Discover", "Dictionary", "My Library", "Premium"];
 const BUCKET = "fides-library";
@@ -386,6 +387,23 @@ export default function LibraryScreen() {
   const { colors } = useTheme();
   const webViewRef = useRef(null);
   const [activeTab, setActiveTab] = useState("Discover");
+  const [isStoreAdmin, setIsStoreAdmin] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    async function checkStoreAdmin() {
+      const { data } = await supabase.auth.getUser();
+      if (alive) setIsStoreAdmin(data?.user?.email?.trim().toLowerCase() === "edwinkezanabwo@gmail.com");
+    }
+    checkStoreAdmin();
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (alive) setIsStoreAdmin(session?.user?.email?.trim().toLowerCase() === "edwinkezanabwo@gmail.com");
+    });
+    return () => {
+      alive = false;
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [readerUrl, setReaderUrl] = useState("");
   const [readerText, setReaderText] = useState("");
@@ -875,12 +893,13 @@ export default function LibraryScreen() {
     if (activeTab === "My Library") return renderPersonalLibrary();
 
     if (activeTab === "Premium") {
+      if (isStoreAdmin) return <AdminBookManagementScreen />;
       return (
         <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={[styles.largeIcon, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.largeIconText, { color: colors.gold }]}>✦</Text></View>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>FIDES Premium Books</Text>
-          <Text style={[styles.bodyText, { color: colors.muted }]}>Discover books published or distributed by ABANTU FIDES. Paid titles will become available in your account after verified payment.</Text>
-          <View style={[styles.statusPill, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.statusText, { color: colors.gold }]}>Premium storefront coming soon</Text></View>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>FIDES Premium Bookstore</Text>
+          <Text style={[styles.bodyText, { color: colors.muted }]}>Browse academic and theological books offered by ABANTU FIDES. Published titles will appear here when the bookstore catalogue is ready.</Text>
+          <View style={[styles.statusPill, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.statusText, { color: colors.gold }]}>Bookstore catalogue coming soon</Text></View>
         </View>
       );
     }

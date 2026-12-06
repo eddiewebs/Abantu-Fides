@@ -149,6 +149,80 @@ function cleanTextDocument(value, extension) {
   return value;
 }
 
+const SUPABASE_BASE_URL = "https://kcqrsptahskzsmhnlfjn.supabase.co/";
+
+function createPdfReaderHtml(pdfUrl) {
+  return \`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=3, user-scalable=yes">
+<meta charset="utf-8">
+<title>FIDES PDF Reader</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;padding:0;background:#f4f1eb;color:#292522;font-family:Arial,sans-serif;height:100%}
+#toolbar{position:sticky;top:0;z-index:5;background:#541c2b;color:#fff;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px 8px;box-shadow:0 2px 6px #0002;flex-wrap:wrap}
+button{border:0;border-radius:7px;background:#b18a4a;color:#fff;font-weight:700;padding:9px 12px;font-size:14px;min-width:38px}
+button:disabled{opacity:.4}#pageInfo{font-size:12px;min-width:76px;text-align:center}
+#status{padding:14px;text-align:center;color:#6c625a;font-size:13px}
+#pageArea{padding:12px 8px 24px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}
+canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%;height:auto}
+#error{display:none;color:#9e3038;padding:18px;text-align:center;font-size:13px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="toolbar">
+<button id="prev" disabled>‹</button><span id="pageInfo">Loading…</span><button id="next" disabled>›</button>
+<button id="zoomOut">−</button><button id="zoomIn">+</button>
+</div>
+<div id="status">Opening your private document…</div>
+<div id="error"></div>
+<div id="pageArea"><canvas id="pdfCanvas"></canvas></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+ const pdfUrl = \${JSON.stringify(pdfUrl)};
+ const statusEl=document.getElementById("status");
+ const errorEl=document.getElementById("error");
+ const canvas=document.getElementById("pdfCanvas");
+ const context=canvas.getContext("2d");
+ const pageInfo=document.getElementById("pageInfo");
+ const prev=document.getElementById("prev");
+ const next=document.getElementById("next");
+ let pdf=null,pageNumber=1,zoom=1,renderTask=null;
+ function showError(message){statusEl.style.display="none";errorEl.style.display="block";errorEl.textContent=message;}
+ async function renderPage(){
+   if(!pdf)return;
+   if(renderTask){try{renderTask.cancel();}catch(e){}}
+   const page=await pdf.getPage(pageNumber);
+   const base=page.getViewport({scale:1});
+   const fit=Math.min(Math.max((document.getElementById("pageArea").clientWidth-18)/base.width,0.35),1.6);
+   const viewport=page.getViewport({scale:fit*zoom});
+   const ratio=window.devicePixelRatio||1;
+   canvas.width=Math.floor(viewport.width*ratio);
+   canvas.height=Math.floor(viewport.height*ratio);
+   canvas.style.width=viewport.width+"px";
+   canvas.style.height=viewport.height+"px";
+   pageInfo.textContent=pageNumber+" / "+pdf.numPages;
+   prev.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;
+   renderTask=page.render({canvasContext:context,viewport:viewport,transform:ratio!==1?[ratio,0,0,ratio,0,0]:null});
+   await renderTask.promise;
+   document.getElementById("pageArea").scrollTop=0;
+ }
+ prev.addEventListener("click",async()=>{if(pageNumber>1){pageNumber--;try{await renderPage();}catch(e){showError("Unable to render this page. Please try again.");}}});
+ next.addEventListener("click",async()=>{if(pageNumber<pdf.numPages){pageNumber++;try{await renderPage();}catch(e){showError("Unable to render this page. Please try again.");}}});
+ document.getElementById("zoomIn").addEventListener("click",async()=>{zoom=Math.min(zoom+0.2,2.6);try{await renderPage();}catch(e){showError("Unable to zoom this page.");}});
+ document.getElementById("zoomOut").addEventListener("click",async()=>{zoom=Math.max(0.6,zoom-0.2);try{await renderPage();}catch(e){showError("Unable to zoom this page.");}});
+ if(!window.pdfjsLib){showError("The PDF reader could not load. Check your internet connection and try again.");return;}
+ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+ pdfjsLib.getDocument({url:pdfUrl}).promise.then(async(document)=>{pdf=document;statusEl.style.display="none";await renderPage();})
+ .catch((error)=>{showError("This PDF could not be displayed. Check your connection and try opening it again. "+(error&&error.message?error.message:""));});
+ window.addEventListener("resize",()=>{if(pdf)renderPage().catch(()=>{});});
+})();
+</script>
+</body>
+</html>\`;
+}
+
 export default function LibraryScreen() {
   const { colors } = useTheme();
   const webViewRef = useRef(null);
@@ -393,7 +467,7 @@ export default function LibraryScreen() {
         return;
       }
 
-      setReaderKind("file");
+      setReaderKind(item.extension === "pdf" ? "pdf" : "file");
       setReaderUrl(data.signedUrl);
       setLoading(false);
     } catch (error) {
@@ -478,9 +552,11 @@ export default function LibraryScreen() {
         {!!loadError && <View style={[styles.errorNotice, { backgroundColor: colors.surface }]}><Text style={[styles.bodyText, { color: colors.muted }]}>{loadError}</Text><TouchableOpacity onPress={() => webViewRef.current?.reload()}><Text style={[styles.retryText, { color: colors.gold }]}>Try again</Text></TouchableOpacity></View>}
         <WebView
           ref={webViewRef}
-          source={{ uri: readerUrl }}
+          source={readerKind === "pdf"
+            ? { html: createPdfReaderHtml(readerUrl), baseUrl: SUPABASE_BASE_URL }
+            : { uri: readerUrl }}
           style={styles.webView}
-          originWhitelist={["http://*", "https://*"]}
+          originWhitelist={readerKind === "pdf" ? ["*"] : ["http://*", "https://*"]}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled

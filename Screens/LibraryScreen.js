@@ -19,8 +19,9 @@ import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
 import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
+import DictionaryScreen from "./DictionaryScreen";
 
-const TABS = ["Discover", "My Library", "Premium"];
+const TABS = ["Discover", "Dictionary", "My Library", "Premium"];
 const BUCKET = "fides-library";
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = ["pdf", "epub", "mobi", "azw", "azw3", "kfx", "fb2", "djvu", "cbz", "cbr", "docx", "doc", "odt", "txt", "rtf", "md"];
@@ -616,6 +617,7 @@ export default function LibraryScreen() {
   }
 
   function renderTabContent() {
+    if (activeTab === "Dictionary") return <DictionaryScreen />;
     if (activeTab === "My Library") return renderPersonalLibrary();
 
     if (activeTab === "Premium") {

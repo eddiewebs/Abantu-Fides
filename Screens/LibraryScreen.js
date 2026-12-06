@@ -475,13 +475,6 @@ export default function LibraryScreen() {
         </View>
         {loading && <View style={[styles.loadingBar, { backgroundColor: colors.surfaceAlt }]}><ActivityIndicator size="small" color={colors.gold} /><Text style={[styles.loadingText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Loading catalogue..." : "Opening book inside FIDES..."}</Text></View>}
         {!!loadError && <View style={[styles.errorNotice, { backgroundColor: colors.surface }]}><Text style={[styles.bodyText, { color: colors.muted }]}>{loadError}</Text><TouchableOpacity onPress={() => webViewRef.current?.reload()}><Text style={[styles.retryText, { color: colors.gold }]}>Try again</Text></TouchableOpacity></View>}
-        {readerKind === "file" ? (
-          <View style={[styles.errorNotice, { backgroundColor: colors.surface, margin: 16 }]}>
-            <Text style={[styles.noticeTitle, { color: colors.text }]}>Saved on this device</Text>
-            <Text style={[styles.bodyText, { color: colors.muted }]}>This file is safely stored in your FIDES library and will not be downloaded again. The current Expo Snack reader cannot display this file type inside Android yet. PDF and EPUB page reading needs the dedicated in-app reader module; your saved copy is ready for that reader.</Text>
-            <Text style={[styles.readerFooterText, { color: colors.gold, marginTop: 10 }]}>Offline copy available · {pageTitle}</Text>
-          </View>
-        ) : (
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}
@@ -521,8 +514,7 @@ export default function LibraryScreen() {
           allowsBackForwardNavigationGestures
           startInLoadingState
         />
-        )}
-        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Source: Project Gutenberg · Book rights and notices remain with the source." : readerKind === "file" ? "Private FIDES library · Saved on this device." : "Private FIDES library · Offline text copy."}</Text></View>
+        <View style={[styles.readerFooter, { backgroundColor: colors.surface }]}><Text style={[styles.readerFooterText, { color: colors.muted }]}>{pageTitle === "Project Gutenberg" ? "Source: Project Gutenberg · Book rights and notices remain with the source." : "Private FIDES library · Secure cloud reading."}</Text></View>
       </View>
     );
   }

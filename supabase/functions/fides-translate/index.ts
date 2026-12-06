@@ -270,12 +270,26 @@ If the input is English to a biblical language, explain that the rendering is a 
 
     let lexiconSave: any = { saved: false, reason: "Only single-word searches from a biblical language are saved as AI drafts." };
     if (direction === "biblical-to-english" && isSingleWord(text)) {
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-      if (!serviceRoleKey) {
-        lexiconSave = { saved: false, reason: "Server-side lexicon saving is not configured yet." };
+      // Supabase now exposes project secret keys through SUPABASE_SECRET_KEYS.
+      // The key is used only in this server-side function and is never returned to the app.
+      let secretKey: string | null = null;
+      const secretKeysValue = Deno.env.get("SUPABASE_SECRET_KEYS");
+      if (secretKeysValue) {
+        try {
+          const parsedSecretKeys = JSON.parse(secretKeysValue);
+          secretKey = typeof parsedSecretKeys?.default === "string"
+            ? parsedSecretKeys.default
+            : Object.values(parsedSecretKeys || {}).find((value) => typeof value === "string") as string | undefined || null;
+        } catch {
+          console.error("SUPABASE_SECRET_KEYS is not valid JSON.");
+        }
+      }
+
+      if (!secretKey) {
+        lexiconSave = { saved: false, reason: "The Supabase server-side secret key is not available to this function." };
       } else {
         try {
-          const admin = createClient(supabaseUrl, serviceRoleKey, {
+          const admin = createClient(supabaseUrl, secretKey, {
             auth: { persistSession: false, autoRefreshToken: false },
           });
           lexiconSave = await saveAiDraft(admin, language, text, analysis, model);

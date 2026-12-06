@@ -1,6 +1,6 @@
 # ABANTU FIDES — Source File Register and Backup Policy
 
-_Last updated: 2026-12-03_
+_Last updated: 2026-12-06_
 
 ## Source-of-truth policy
 
@@ -98,3 +98,12 @@ For each future code change, add an entry using this structure:
 - Change made: Removed an accidentally stored literal escaped newline from the StyleSheet declaration that would cause a JavaScript syntax error.
 - Validation performed: Fetched the corrected file from GitHub and confirmed the malformed literal fragment is absent. Expo Snack runtime testing is still required.
 - Git commit: `cf58db1c93e22b13595fa537dbb7122a4704481a`.
+
+
+### 2026-12-06 — supabase/migrations/202612060001_create_fides_lexicon.sql
+- Purpose: Create the initial source-traceable lexicon database structure for Koine Greek, Biblical Hebrew, and Biblical Aramaic.
+- Tables: `fides_lexicon_sources`, `fides_lexicon_entries`, `fides_lexicon_senses`, `fides_lexicon_forms`, and `fides_lexicon_references`.
+- Security: Enables Row Level Security on all five tables; authenticated users receive read-only SELECT policies. No client write policies are created.
+- Change made: Added language codes, lemma and inflected-form storage, multiple senses, Scripture-reference metadata, source bibliographic and rights metadata, verification statuses, foreign keys, uniqueness constraints, and lookup indexes. Creates empty tables only; no lexicon content is imported.
+- Validation performed: GitHub commit succeeded and the migration was fetched back for verification. It has NOT yet been run in Supabase; SQL execution and post-migration checks remain pending.
+- Git commit: `480d2501321429ca80b04f33ee631f2da152be91`.

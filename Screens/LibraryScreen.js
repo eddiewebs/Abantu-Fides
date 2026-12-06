@@ -14,6 +14,7 @@ import {
 } from "react-native";
 
 import { WebView } from "react-native-webview";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import { Upload } from "tus-js-client";
 import { supabase } from "../lib/supabase";
@@ -151,7 +152,7 @@ function cleanTextDocument(value, extension) {
 
 const SUPABASE_BASE_URL = "https://kcqrsptahskzsmhnlfjn.supabase.co/";
 
-function createPdfReaderHtml(pdfUrl) {
+function createPdfReaderHtml(pdfUrl, savedBookmarks = []) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -196,6 +197,15 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
   <button id="nextMatch" disabled>Next result</button>
  </div>
  <div class="controlRow">
+  <button id="bookmarkCurrent">☆ Save this page</button>
+  <span id="bookmarkInfo">No bookmarks yet</span>
+ </div>
+ <div class="controlRow">
+  <select id="bookmarkList" aria-label="Saved bookmarks" style="flex:1;max-width:260px"><option value="">Saved pages…</option></select>
+  <button id="openBookmark">Open</button>
+  <button id="removeBookmark">Remove</button>
+ </div>
+ <div class="controlRow">
   <button id="zoomOut">−</button><span style="font-size:11px">Zoom</span><button id="zoomIn">+</button>
  </div>
  <div id="hint">Search highlights matching text on each result page. Scanned PDFs need OCR.</div>
@@ -207,6 +217,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
 <script>
 (function(){
  const pdfUrl = ${JSON.stringify(pdfUrl)};
+ const initialBookmarks = ${JSON.stringify(savedBookmarks)};
  const statusEl=document.getElementById("status");
  const errorEl=document.getElementById("error");
  const canvas=document.getElementById("pdfCanvas");
@@ -220,8 +231,34 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
  const next=document.getElementById("next");
  const prevMatch=document.getElementById("prevMatch");
  const nextMatch=document.getElementById("nextMatch");
- let pdf=null,pageNumber=1,zoom=1,renderTask=null,matchingPages=[],matchIndex=-1,activeSearchQuery="";
+ let pdf=null,pageNumber=1,zoom=1,renderTask=null,matchingPages=[],matchIndex=-1,activeSearchQuery="",bookmarks=Array.isArray(initialBookmarks)?initialBookmarks:[];
  function showError(message){statusEl.style.display="none";errorEl.style.display="block";errorEl.textContent=message;}
+ function sendBookmarks(){
+   const bridge=window.ReactNativeWebView;
+   if(bridge&&bridge.postMessage)bridge.postMessage(JSON.stringify({type:"FIDES_BOOKMARKS",bookmarks}));
+ }
+ function refreshBookmarks(){
+   const select=document.getElementById("bookmarkList");
+   const selected=select.value;
+   select.innerHTML='<option value="">Saved pages…</option>';
+   bookmarks.forEach(item=>{
+     const option=document.createElement("option");
+     option.value=String(item.page);
+     option.textContent="Page "+item.page+(item.label?" · "+item.label:"");
+     select.appendChild(option);
+   });
+   if(bookmarks.some(item=>String(item.page)===selected))select.value=selected;
+   document.getElementById("bookmarkInfo").textContent=bookmarks.length+" saved page(s)";
+   document.getElementById("removeBookmark").disabled=!select.value;
+ }
+ function saveCurrentBookmark(){
+   const existing=bookmarks.findIndex(item=>item.page===pageNumber);
+   if(existing>=0){bookmarks.splice(existing,1);}
+   else{bookmarks.push({page:pageNumber,label:"Page "+pageNumber});bookmarks.sort((a,b)=>a.page-b.page);}
+   refreshBookmarks();
+   sendBookmarks();
+   document.getElementById("bookmarkCurrent").textContent=bookmarks.some(item=>item.page===pageNumber)?"★ Saved":"☆ Save this page";
+ }
  async function renderPage(){
    if(!pdf)return;
    if(renderTask){try{renderTask.cancel();}catch(e){}}
@@ -238,6 +275,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
    highlightLayer.style.height=viewport.height+"px";
    highlightLayer.innerHTML="";
    pageInfo.textContent=pageNumber+" / "+pdf.numPages;
+   document.getElementById("bookmarkCurrent").textContent=bookmarks.some(item=>item.page===pageNumber)?"★ Saved":"☆ Save this page";
    pageInput.max=String(pdf.numPages);
    pageInput.value=String(pageNumber);
    prev.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;
@@ -313,6 +351,16 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
    searchInfo.textContent=(matchIndex+1)+" of "+matchingPages.length+" matching page(s)";
    await goToPage(matchingPages[matchIndex]);
  }
+ document.getElementById("bookmarkCurrent").addEventListener("click",saveCurrentBookmark);
+ document.getElementById("openBookmark").addEventListener("click",()=>{const value=document.getElementById("bookmarkList").value;if(value)goToPage(value);});
+ document.getElementById("bookmarkList").addEventListener("change",()=>{document.getElementById("removeBookmark").disabled=!document.getElementById("bookmarkList").value;});
+ document.getElementById("removeBookmark").addEventListener("click",()=>{
+   const page=Number(document.getElementById("bookmarkList").value);
+   if(!page)return;
+   bookmarks=bookmarks.filter(item=>item.page!==page);
+   refreshBookmarks();sendBookmarks();
+ });
+ refreshBookmarks();
  prev.addEventListener("click",()=>goToPage(pageNumber-1));
  next.addEventListener("click",()=>goToPage(pageNumber+1));
  document.getElementById("goPage").addEventListener("click",()=>goToPage(pageInput.value));
@@ -341,6 +389,8 @@ export default function LibraryScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [readerUrl, setReaderUrl] = useState("");
   const [readerText, setReaderText] = useState("");
+  const [readerBookmarks, setReaderBookmarks] = useState([]);
+  const [readerDocumentKey, setReaderDocumentKey] = useState("");
   const [readerKind, setReaderKind] = useState("web");
   const [pageTitle, setPageTitle] = useState("Project Gutenberg");
   const [loading, setLoading] = useState(false);
@@ -389,6 +439,8 @@ export default function LibraryScreen() {
   function closeReader() {
     setReaderUrl("");
     setReaderText("");
+    setReaderBookmarks([]);
+    setReaderDocumentKey("");
     setReaderKind("web");
     setCanGoBack(false);
     setLoadError("");
@@ -564,6 +616,10 @@ export default function LibraryScreen() {
 
       setPageTitle(item.displayName);
       setCanGoBack(false);
+      const bookmarkKey = "@fides/library/bookmarks/" + userResult.user.id + "/" + encodeURIComponent(item.path);
+      const storedBookmarks = await AsyncStorage.getItem(bookmarkKey);
+      setReaderDocumentKey(bookmarkKey);
+      setReaderBookmarks(storedBookmarks ? JSON.parse(storedBookmarks) : []);
 
       if (["txt", "md", "rtf"].includes(item.extension)) {
         const response = await fetch(data.signedUrl);
@@ -664,7 +720,7 @@ export default function LibraryScreen() {
         <WebView
           ref={webViewRef}
           source={readerKind === "pdf"
-            ? { html: createPdfReaderHtml(readerUrl), baseUrl: SUPABASE_BASE_URL }
+            ? { html: createPdfReaderHtml(readerUrl, readerBookmarks), baseUrl: SUPABASE_BASE_URL }
             : { uri: readerUrl }}
           style={styles.webView}
           originWhitelist={readerKind === "pdf" ? ["*"] : ["http://*", "https://*"]}
@@ -672,6 +728,18 @@ export default function LibraryScreen() {
           domStorageEnabled
           sharedCookiesEnabled
           setSupportMultipleWindows={false}
+          onMessage={async (event) => {
+            try {
+              const message = JSON.parse(event.nativeEvent.data);
+              if (message?.type === "FIDES_BOOKMARKS" && readerDocumentKey) {
+                const safeBookmarks = Array.isArray(message.bookmarks) ? message.bookmarks : [];
+                setReaderBookmarks(safeBookmarks);
+                await AsyncStorage.setItem(readerDocumentKey, JSON.stringify(safeBookmarks));
+              }
+            } catch (error) {
+              console.warn("Unable to save PDF bookmarks:", error?.message || error);
+            }
+          }}
           onLoadStart={() => { setLoading(true); setLoadError(""); }}
           onLoadEnd={() => setLoading(false)}
           onError={() => { setLoading(false); setLoadError("The catalogue could not load. Check your internet connection and try again."); }}

@@ -105,5 +105,22 @@ For each future code change, add an entry using this structure:
 - Tables: `fides_lexicon_sources`, `fides_lexicon_entries`, `fides_lexicon_senses`, `fides_lexicon_forms`, and `fides_lexicon_references`.
 - Security: Enables Row Level Security on all five tables; authenticated users receive read-only SELECT policies. No client write policies are created.
 - Change made: Added language codes, lemma and inflected-form storage, multiple senses, Scripture-reference metadata, source bibliographic and rights metadata, verification statuses, foreign keys, uniqueness constraints, and lookup indexes. Creates empty tables only; no lexicon content is imported.
-- Validation performed: GitHub commit succeeded and the migration was fetched back for verification. It has NOT yet been run in Supabase; SQL execution and post-migration checks remain pending.
+- Validation performed: GitHub commit succeeded; user ran the migration successfully in Supabase and confirmed all five tables with an information_schema query. Tables are empty by design.
 - Git commit: `480d2501321429ca80b04f33ee631f2da152be91`.
+
+
+### 2026-12-06 — lib/fidesLexicon.js
+- Purpose: Search the verified FIDES lexicon before invoking AI translation.
+- Exports / important functions: Named export `searchVerifiedLexicon({ language, text })`; maps the three app language names to `grc`, `hbo`, and `arc`; normalizes input to NFC; performs exact single-word lemma and inflected-form lookups; returns only entries and related senses/references with verified status, plus bibliographic source metadata.
+- Dependencies / interfaces: Existing `lib/supabase.js` client; reads the five `fides_lexicon_*` tables under authenticated-user RLS policies.
+- Change made: Added exact-match, verified-only lookup. Multi-word phrases and unmatched words return null so the Dictionary can continue to the AI translation service.
+- Validation performed: Committed and fetched back from GitHub. Expo Snack compile and live database lookup test are pending.
+- Git commit: `162bb0e18ec43c1c153757e49851de19539ab179`.
+
+### 2026-12-06 — Screens/DictionaryScreen.js
+- Purpose: Biblical Dictionary UI and translation/analysis flow.
+- Exports / important functions: Default `DictionaryScreen`; language and direction selection, custom keyboard input, verified lexicon-first lookup, AI fallback, result display.
+- Dependencies / interfaces: React Native, existing theme and Supabase client, `components/BiblicalKeyboard.js`, and new `lib/fidesLexicon.js`.
+- Change made: Added a verified FIDES lexicon lookup before AI translation. Displays verified lemma/form matches, meanings, grammatical notes, verified Scripture references, and source citation when available. If there is no verified single-word match, it continues to the existing `fides-translate` Edge Function. A lexicon lookup error also falls through to the existing AI path.
+- Validation performed: Updated file committed and fetched back from GitHub. Expo Snack compile and runtime tests are pending.
+- Git commit: `b46ced4498e838f82a440aa774e7ef51b177b9a7`.

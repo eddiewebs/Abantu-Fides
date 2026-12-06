@@ -17,12 +17,13 @@ The current AI response is explicitly marked as not verified against the FIDES l
 2. Open **Edge Functions** and create a function named `fides-translate`.
 3. Use the complete source from `supabase/functions/fides-translate/index.ts` as its entrypoint.
 4. Keep JWT verification enabled. The function is for signed-in FIDES users.
-5. Open **Edge Function Secrets** and add:
+5. Open **Edge Function Secrets** and confirm:
    - `OPENAI_API_KEY` = your OpenAI Platform API key
-   - `OPENAI_MODEL` = `gpt-6.2-sol` (optional; the code uses this default)
+   - `SUPABASE_SECRET_KEYS` is available as a default project secret. The function reads its `default` key for server-side lexicon writes.
+   - `OPENAI_MODEL` = the model enabled for your OpenAI API account (optional; the code has a fallback).
 6. Deploy the function.
 
-Never paste the OpenAI API key into Expo Snack, React Native source, GitHub, or a chat message. Do not use a Supabase service-role/secret key in the client.
+Never paste the OpenAI API key or Supabase secret key into Expo Snack, React Native source, GitHub, or a chat message. Supabase secret keys are server-only. This function reads the default value from the server-provided `SUPABASE_SECRET_KEYS` environment variable; it does not require manually copying a key into the function source.
 
 ## Billing note
 

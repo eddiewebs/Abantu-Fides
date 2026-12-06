@@ -152,7 +152,7 @@ function cleanTextDocument(value, extension) {
 const SUPABASE_BASE_URL = "https://kcqrsptahskzsmhnlfjn.supabase.co/";
 
 function createPdfReaderHtml(pdfUrl) {
-  return \`<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=3, user-scalable=yes">
@@ -180,7 +180,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 (function(){
- const pdfUrl = \${JSON.stringify(pdfUrl)};
+ const pdfUrl = ${JSON.stringify(pdfUrl)};
  const statusEl=document.getElementById("status");
  const errorEl=document.getElementById("error");
  const canvas=document.getElementById("pdfCanvas");
@@ -220,7 +220,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
 })();
 </script>
 </body>
-</html>\`;
+</html>`;
 }
 
 export default function LibraryScreen() {

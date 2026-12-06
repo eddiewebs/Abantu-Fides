@@ -239,7 +239,8 @@ begin
   end if;
   if nullif(trim(p_provider), '') is null
      or nullif(trim(p_provider_transaction_id), '') is null
-     or p_amount_tzs is null or p_currency <> 'TZS' then
+     or p_amount_tzs is null or p_amount_tzs <= 0
+     or p_currency is null or p_currency <> 'TZS' then
     raise exception 'invalid_payment_confirmation';
   end if;
 

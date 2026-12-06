@@ -277,9 +277,10 @@ If the input is English to a biblical language, explain that the rendering is a 
       if (secretKeysValue) {
         try {
           const parsedSecretKeys = JSON.parse(secretKeysValue);
-          secretKey = typeof parsedSecretKeys?.default === "string"
+          const candidate = typeof parsedSecretKeys?.default === "string"
             ? parsedSecretKeys.default
-            : Object.values(parsedSecretKeys || {}).find((value) => typeof value === "string") as string | undefined || null;
+            : Object.values(parsedSecretKeys || {}).find((value: unknown) => typeof value === "string");
+          secretKey = typeof candidate === "string" ? candidate : null;
         } catch {
           console.error("SUPABASE_SECRET_KEYS is not valid JSON.");
         }

@@ -4,6 +4,7 @@ import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
 import { supabase } from "../lib/supabase";
 import BiblicalKeyboard from "../components/BiblicalKeyboard";
+import { searchVerifiedLexicon } from "../lib/fidesLexicon";
 
 const LANGUAGES = ["Koine Greek", "Biblical Hebrew", "Biblical Aramaic"];
 
@@ -18,6 +19,7 @@ export default function DictionaryScreen() {
   const [translating, setTranslating] = useState(false);
   const [translationError, setTranslationError] = useState("");
   const [translationResult, setTranslationResult] = useState(null);
+  const [lexiconResult, setLexiconResult] = useState(null);
   const isRightToLeft = language !== "Koine Greek" && direction === "biblical-to-english";
 
   function insertAtCursor(value) {
@@ -66,7 +68,23 @@ export default function DictionaryScreen() {
     setTranslating(true);
     setTranslationError("");
     setTranslationResult(null);
+    setLexiconResult(null);
     try {
+      // Verified FIDES lexicon is always checked before AI translation.
+      // If no verified single-word entry exists, continue to the AI service.
+      try {
+        const verifiedMatch = await searchVerifiedLexicon({
+          language,
+          text: submittedText,
+        });
+        if (verifiedMatch) {
+          setLexiconResult(verifiedMatch);
+          return;
+        }
+      } catch (lexiconLookupError) {
+        // A temporary lexicon lookup issue must not prevent the AI fallback.
+      }
+
       const { data, error } = await supabase.functions.invoke("fides-translate", {
         body: { language, direction, text: submittedText },
       });
@@ -163,6 +181,61 @@ export default function DictionaryScreen() {
         <Text style={styles.translateButtonText}>{translating ? "Analysing..." : "Translate and analyse"}</Text>
       </TouchableOpacity>
 
+      {!!lexiconResult && (
+        <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.gold }]}>
+          <Text style={[styles.resultHeading, { color: colors.burgundy }]}>Verified FIDES lexicon</Text>
+          <Text style={[styles.noticeText, { color: colors.muted }]}>
+            These results come from entries marked verified in the FIDES academic database.
+          </Text>
+          {lexiconResult.entries.map((entry) => (
+            <View key={entry.id} style={[styles.wordCard, { backgroundColor: colors.surfaceAlt, marginTop: 10 }]}>
+              <Text style={[styles.wordTitle, { color: colors.burgundy }]}>
+                {entry.lemma} {entry.transliteration ? "· " + entry.transliteration : ""}
+              </Text>
+              {!!entry.pronunciation && <Text style={[styles.resultMeta, { color: colors.muted }]}>Pronunciation: {entry.pronunciation}</Text>}
+              {!!entry.part_of_speech && <Text style={[styles.noticeText, { color: colors.text }]}>Part of speech: {entry.part_of_speech}</Text>}
+              {!!entry.grammatical_notes && <Text style={[styles.noticeText, { color: colors.text }]}>Grammar: {entry.grammatical_notes}</Text>}
+              {entry.matchedForms?.map((form, index) => (
+                <Text key={index} style={[styles.resultMeta, { color: colors.muted }]}>
+                  Matched form: {form.form}{form.morphology ? " · " + form.morphology : ""}
+                </Text>
+              ))}
+              {!!entry.senses?.length && (
+                <View style={styles.analysisList}>
+                  <Text style={[styles.resultHeading, { color: colors.text }]}>Verified meanings</Text>
+                  {entry.senses.map((sense) => (
+                    <View key={sense.id}>
+                      <Text style={[styles.noticeText, { color: colors.text }]}>
+                        {sense.sense_number}. {sense.gloss}
+                      </Text>
+                      {!!sense.definition && <Text style={[styles.noticeText, { color: colors.text }]}>{sense.definition}</Text>}
+                      {!!sense.contextual_note && <Text style={[styles.resultMeta, { color: colors.muted }]}>{sense.contextual_note}</Text>}
+                    </View>
+                  ))}
+                </View>
+              )}
+              {!!entry.references?.length && (
+                <View style={styles.analysisList}>
+                  <Text style={[styles.resultHeading, { color: colors.text }]}>Verified Scripture references</Text>
+                  {entry.references.map((reference) => (
+                    <Text key={reference.id} style={[styles.noticeText, { color: colors.text }]}>
+                      {reference.reference_label}
+                    </Text>
+                  ))}
+                </View>
+              )}
+              {!!entry.source && (
+                <View style={styles.sourceNotice}>
+                  <Text style={[styles.resultMeta, { color: colors.muted }]}>
+                    Source: {entry.source.citation_text || [entry.source.author, entry.source.title, entry.source.edition, entry.source.publisher, entry.source.publication_year].filter(Boolean).join(", ")}
+                  </Text>
+                </View>
+              )}
+            </View>
+          ))}
+        </View>
+      )}
+
       {!!translationError && (
         <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: "#B3484B" }]}>
           <Text style={[styles.resultHeading, { color: "#B3484B" }]}>Translation could not be completed</Text>
@@ -207,7 +280,7 @@ export default function DictionaryScreen() {
       <View style={[styles.notice, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
         <Text style={[styles.noticeTitle, { color: colors.text }]}>Academic accuracy matters</Text>
         <Text style={[styles.noticeText, { color: colors.muted }]}>FIDES will distinguish verified dictionary definitions from contextual AI explanations. Scripture references and grammatical claims will be shown only when supported by reliable sources.</Text>
-        <Text style={[styles.statusText, { color: colors.gold }]}>Translation engine and verified lexicons: connection stage pending.</Text>
+        <Text style={[styles.statusText, { color: colors.gold }]}>Verified FIDES entries are searched first. AI analysis is used only when no verified single-word entry matches.</Text>
       </View>
     </ScrollView>
   );

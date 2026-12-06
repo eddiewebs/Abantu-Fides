@@ -733,7 +733,6 @@ export default function LibraryScreen() {
               const message = JSON.parse(event.nativeEvent.data);
               if (message?.type === "FIDES_BOOKMARKS" && readerDocumentKey) {
                 const safeBookmarks = Array.isArray(message.bookmarks) ? message.bookmarks : [];
-                setReaderBookmarks(safeBookmarks);
                 await AsyncStorage.setItem(readerDocumentKey, JSON.stringify(safeBookmarks));
               }
             } catch (error) {

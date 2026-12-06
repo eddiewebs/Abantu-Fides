@@ -169,7 +169,10 @@ input{border:1px solid #d6c7ad;border-radius:7px;background:#fff;color:#292522;p
 #pageInfo,#searchInfo{font-size:12px;text-align:center;color:#fff;min-width:75px}
 #status{padding:14px;text-align:center;color:#6c625a;font-size:13px}
 #pageArea{padding:12px 8px 24px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}
+#pageWrap{position:relative;display:inline-block;line-height:0;max-width:100%}
 canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%;height:auto}
+#highlightLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.searchHighlight{position:absolute;background:rgba(255,210,55,.58);border-bottom:2px solid #d18a00;border-radius:2px;mix-blend-mode:multiply}
 #error{display:none;color:#9e3038;padding:18px;text-align:center;font-size:13px;line-height:1.5}
 #hint{font-size:10px;color:#f1e7dc;text-align:center;margin-top:5px}
 </style>
@@ -195,11 +198,11 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
  <div class="controlRow">
   <button id="zoomOut">−</button><span style="font-size:11px">Zoom</span><button id="zoomIn">+</button>
  </div>
- <div id="hint">Search checks the selectable text embedded in this PDF.</div>
+ <div id="hint">Search highlights matching text on each result page. Scanned PDFs need OCR.</div>
 </div>
 <div id="status">Opening your private document…</div>
 <div id="error"></div>
-<div id="pageArea"><canvas id="pdfCanvas"></canvas></div>
+<div id="pageArea"><div id="pageWrap"><canvas id="pdfCanvas"></canvas><div id="highlightLayer"></div></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 (function(){
@@ -208,6 +211,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
  const errorEl=document.getElementById("error");
  const canvas=document.getElementById("pdfCanvas");
  const context=canvas.getContext("2d");
+ const highlightLayer=document.getElementById("highlightLayer");
  const pageInfo=document.getElementById("pageInfo");
  const pageInput=document.getElementById("pageInput");
  const searchInput=document.getElementById("searchInput");
@@ -216,7 +220,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
  const next=document.getElementById("next");
  const prevMatch=document.getElementById("prevMatch");
  const nextMatch=document.getElementById("nextMatch");
- let pdf=null,pageNumber=1,zoom=1,renderTask=null,matchingPages=[],matchIndex=-1;
+ let pdf=null,pageNumber=1,zoom=1,renderTask=null,matchingPages=[],matchIndex=-1,activeSearchQuery="";
  function showError(message){statusEl.style.display="none";errorEl.style.display="block";errorEl.textContent=message;}
  async function renderPage(){
    if(!pdf)return;
@@ -230,13 +234,39 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
    canvas.height=Math.floor(viewport.height*ratio);
    canvas.style.width=viewport.width+"px";
    canvas.style.height=viewport.height+"px";
+   highlightLayer.style.width=viewport.width+"px";
+   highlightLayer.style.height=viewport.height+"px";
+   highlightLayer.innerHTML="";
    pageInfo.textContent=pageNumber+" / "+pdf.numPages;
    pageInput.max=String(pdf.numPages);
    pageInput.value=String(pageNumber);
    prev.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;
    renderTask=page.render({canvasContext:context,viewport:viewport,transform:ratio!==1?[ratio,0,0,ratio,0,0]:null});
    await renderTask.promise;
+   if(activeSearchQuery) await drawSearchHighlights(page,viewport,activeSearchQuery);
    document.getElementById("pageArea").scrollTop=0;
+ }
+ async function drawSearchHighlights(page,viewport,query){
+   highlightLayer.innerHTML="";
+   const terms=query.trim().split(/\s+/).filter(Boolean);
+   if(!terms.length)return;
+   const content=await page.getTextContent();
+   content.items.forEach(item=>{
+     const text=(item.str||"").toLocaleLowerCase();
+     if(!text)return;
+     const hasMatch=text.includes(query)||terms.some(term=>term.length>1&&text.includes(term));
+     if(!hasMatch)return;
+     const transform=pdfjsLib.Util.transform(viewport.transform,item.transform);
+     const height=Math.max(7,Math.hypot(transform[2],transform[3]));
+     const width=Math.max(3,(item.width||0)*viewport.scale);
+     const mark=document.createElement("div");
+     mark.className="searchHighlight";
+     mark.style.left=transform[4]+"px";
+     mark.style.top=(transform[5]-height)+"px";
+     mark.style.width=width+"px";
+     mark.style.height=Math.max(7,height*0.92)+"px";
+     highlightLayer.appendChild(mark);
+   });
  }
  async function goToPage(value){
    if(!pdf)return;
@@ -253,6 +283,7 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
    const query=searchInput.value.trim().toLocaleLowerCase();
    if(!pdf||!query){searchInfo.textContent="Enter a word or phrase";return;}
    searchInfo.textContent="Searching…";
+   activeSearchQuery=query;
    matchingPages=[];matchIndex=-1;
    prevMatch.disabled=true;nextMatch.disabled=true;
    try{
@@ -263,6 +294,8 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
        if(pageText.includes(query))matchingPages.push(page);
      }
      if(!matchingPages.length){
+       activeSearchQuery="";
+       highlightLayer.innerHTML="";
        searchInfo.textContent="No matches found";
        return;
      }

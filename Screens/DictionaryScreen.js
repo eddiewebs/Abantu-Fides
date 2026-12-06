@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert } from "react-native";
 import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
+import { supabase } from "../lib/supabase";
 import BiblicalKeyboard from "../components/BiblicalKeyboard";
 
 const LANGUAGES = ["Koine Greek", "Biblical Hebrew", "Biblical Aramaic"];
@@ -14,6 +15,9 @@ export default function DictionaryScreen() {
   const [input, setInput] = useState("");
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [keyboardVisible, setKeyboardVisible] = useState(true);
+  const [translating, setTranslating] = useState(false);
+  const [translationError, setTranslationError] = useState("");
+  const [translationResult, setTranslationResult] = useState(null);
   const isRightToLeft = language !== "Koine Greek" && direction === "biblical-to-english";
 
   function insertAtCursor(value) {
@@ -48,11 +52,41 @@ export default function DictionaryScreen() {
     setSelection({ start: 0, end: 0 });
   }
 
-  function translate() {
-    Alert.alert(
-      "Translation service not connected yet",
-      "The Dictionary interface and keyboard are being prepared. Next we will connect the secure FIDES translation service and verified biblical-language lexicons."
-    );
+  async function translate() {
+    const submittedText = input.trim();
+    if (!submittedText) {
+      setTranslationError("Enter a word or sentence first.");
+      return;
+    }
+    if (submittedText.length > 2000) {
+      setTranslationError("Please keep each request under 2,000 characters.");
+      return;
+    }
+
+    setTranslating(true);
+    setTranslationError("");
+    setTranslationResult(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("fides-translate", {
+        body: { language, direction, text: submittedText },
+      });
+      if (error) {
+        let message = error.message || "The translation service could not be reached.";
+        try {
+          const details = await error.context?.json?.();
+          if (details?.error) message = details.error;
+        } catch {}
+        throw new Error(message);
+      }
+      if (!data?.ok || !data?.analysis) {
+        throw new Error(data?.error || "The translation service returned an incomplete result.");
+      }
+      setTranslationResult(data);
+    } catch (error) {
+      setTranslationError(error?.message || "Translation failed. Please try again.");
+    } finally {
+      setTranslating(false);
+    }
   }
 
   return (
@@ -125,9 +159,50 @@ export default function DictionaryScreen() {
         />
       )}
 
-      <TouchableOpacity onPress={translate} activeOpacity={0.85} style={[styles.translateButton, { backgroundColor: colors.burgundy }]}>
-        <Text style={styles.translateButtonText}>Translate and analyse</Text>
+      <TouchableOpacity onPress={translate} disabled={translating} activeOpacity={0.85} style={[styles.translateButton, { backgroundColor: colors.burgundy, opacity: translating ? 0.65 : 1 }]}>
+        <Text style={styles.translateButtonText}>{translating ? "Analysing..." : "Translate and analyse"}</Text>
       </TouchableOpacity>
+
+      {!!translationError && (
+        <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: "#B3484B" }]}>
+          <Text style={[styles.resultHeading, { color: "#B3484B" }]}>Translation could not be completed</Text>
+          <Text style={[styles.noticeText, { color: colors.text }]}>{translationError}</Text>
+        </View>
+      )}
+
+      {!!translationResult && (
+        <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.resultHeading, { color: colors.burgundy }]}>Translation</Text>
+          <Text style={[styles.resultTranslation, { color: colors.text }]}>{translationResult.analysis.translation || "No translation supplied."}</Text>
+          {!!translationResult.analysis.transliteration && <Text style={[styles.resultMeta, { color: colors.muted }]}>Transliteration: {translationResult.analysis.transliteration}</Text>}
+          {!!translationResult.analysis.sentence_explanation && <Text style={[styles.noticeText, { color: colors.text }]}>{translationResult.analysis.sentence_explanation}</Text>}
+          {!!translationResult.analysis.word_analysis?.length && (
+            <View style={styles.analysisList}>
+              <Text style={[styles.resultHeading, { color: colors.text }]}>Word analysis</Text>
+              {translationResult.analysis.word_analysis.map((word, index) => (
+                <View key={index} style={[styles.wordCard, { backgroundColor: colors.surfaceAlt }]}>
+                  <Text style={[styles.wordTitle, { color: colors.burgundy }]}>{word.word || "Word"} {word.lemma ? "· " + word.lemma : ""}</Text>
+                  {!!word.transliteration && <Text style={[styles.resultMeta, { color: colors.muted }]}>{word.transliteration}</Text>}
+                  {!!word.part_of_speech && <Text style={[styles.noticeText, { color: colors.text }]}>Part of speech: {word.part_of_speech}</Text>}
+                  {!!word.morphology && <Text style={[styles.noticeText, { color: colors.text }]}>Grammar: {word.morphology}</Text>}
+                  {!!word.meanings?.length && <Text style={[styles.noticeText, { color: colors.text }]}>Meanings: {word.meanings.join(", ")}</Text>}
+                  {!!word.contextual_role && <Text style={[styles.noticeText, { color: colors.muted }]}>{word.contextual_role}</Text>}
+                </View>
+              ))}
+            </View>
+          )}
+          {!!translationResult.analysis.scripture_references?.length && (
+            <View style={styles.analysisList}>
+              <Text style={[styles.resultHeading, { color: colors.text }]}>Possible Scripture references</Text>
+              <Text style={[styles.noticeText, { color: colors.text }]}>{translationResult.analysis.scripture_references.join(" · ")}</Text>
+            </View>
+          )}
+          {!!translationResult.analysis.confidence_note && <Text style={[styles.noticeText, { color: colors.muted }]}>Caution: {translationResult.analysis.confidence_note}</Text>}
+          <View style={[styles.sourceNotice, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
+            <Text style={[styles.statusText, { color: colors.gold }]}>{translationResult.notice}</Text>
+          </View>
+        </View>
+      )}
 
       <View style={[styles.notice, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
         <Text style={[styles.noticeTitle, { color: colors.text }]}>Academic accuracy matters</Text>
@@ -161,6 +236,13 @@ const styles = StyleSheet.create({
   helper: { fontFamily: FONTS.body, fontSize: 9 },
   translateButton: { minHeight: 49, borderRadius: 11, justifyContent: "center", alignItems: "center", marginTop: 15 },
   translateButtonText: { color: "#FFFFFF", fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold" },
+  resultCard: { borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 15 },
+  resultHeading: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold", marginTop: 5 },
+  resultTranslation: { fontFamily: FONTS.heading, fontSize: 20, lineHeight: 29, marginTop: 9 },
+  resultMeta: { fontFamily: FONTS.body, fontSize: 10, marginTop: 5 },
+  analysisList: { marginTop: 13, gap: 8 },
+  wordCard: { borderRadius: 10, padding: 10, marginTop: 5 },
+  wordTitle: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold" },
   notice: { borderWidth: 1, borderRadius: 12, padding: 14, marginTop: 14 },
   noticeTitle: { fontFamily: FONTS.body, fontSize: 12, fontWeight: "bold" },
   noticeText: { fontFamily: FONTS.body, fontSize: 11, lineHeight: 17, marginTop: 6 },

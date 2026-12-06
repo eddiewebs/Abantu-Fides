@@ -159,20 +159,43 @@ function createPdfReaderHtml(pdfUrl) {
 <meta charset="utf-8">
 <title>FIDES PDF Reader</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;padding:0;background:#f4f1eb;color:#292522;font-family:Arial,sans-serif;height:100%}
-#toolbar{position:sticky;top:0;z-index:5;background:#541c2b;color:#fff;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px 8px;box-shadow:0 2px 6px #0002;flex-wrap:wrap}
-button{border:0;border-radius:7px;background:#b18a4a;color:#fff;font-weight:700;padding:9px 12px;font-size:14px;min-width:38px}
-button:disabled{opacity:.4}#pageInfo{font-size:12px;min-width:76px;text-align:center}
+*{box-sizing:border-box}html,body{margin:0;padding:0;background:#f4f1eb;color:#292522;font-family:Arial,sans-serif;min-height:100%}
+#toolbar{position:sticky;top:0;z-index:5;background:#541c2b;color:#fff;padding:9px 8px;box-shadow:0 2px 6px #0002}
+.controlRow{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:3px 0}
+button{border:0;border-radius:7px;background:#b18a4a;color:#fff;font-weight:700;padding:9px 11px;font-size:13px;min-width:38px}
+button:disabled{opacity:.4}
+input{border:1px solid #d6c7ad;border-radius:7px;background:#fff;color:#292522;padding:9px 8px;font-size:14px;min-width:0}
+#pageInput{width:66px;text-align:center}#searchInput{flex:1;min-width:115px;max-width:270px}
+#pageInfo,#searchInfo{font-size:12px;text-align:center;color:#fff;min-width:75px}
 #status{padding:14px;text-align:center;color:#6c625a;font-size:13px}
 #pageArea{padding:12px 8px 24px;display:flex;justify-content:center;align-items:flex-start;overflow:auto}
 canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%;height:auto}
 #error{display:none;color:#9e3038;padding:18px;text-align:center;font-size:13px;line-height:1.5}
+#hint{font-size:10px;color:#f1e7dc;text-align:center;margin-top:5px}
 </style>
 </head>
 <body>
 <div id="toolbar">
-<button id="prev" disabled>‹</button><span id="pageInfo">Loading…</span><button id="next" disabled>›</button>
-<button id="zoomOut">−</button><button id="zoomIn">+</button>
+ <div class="controlRow">
+  <button id="prev" disabled>‹</button>
+  <span id="pageInfo">Loading…</span>
+  <button id="next" disabled>›</button>
+  <input id="pageInput" type="number" min="1" placeholder="Page" aria-label="Page number">
+  <button id="goPage">Go</button>
+ </div>
+ <div class="controlRow">
+  <input id="searchInput" type="search" placeholder="Find a word or phrase…" aria-label="Search document">
+  <button id="searchButton">Find</button>
+ </div>
+ <div class="controlRow">
+  <button id="prevMatch" disabled>Previous result</button>
+  <span id="searchInfo">Search the document</span>
+  <button id="nextMatch" disabled>Next result</button>
+ </div>
+ <div class="controlRow">
+  <button id="zoomOut">−</button><span style="font-size:11px">Zoom</span><button id="zoomIn">+</button>
+ </div>
+ <div id="hint">Search checks the selectable text embedded in this PDF.</div>
 </div>
 <div id="status">Opening your private document…</div>
 <div id="error"></div>
@@ -186,9 +209,14 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
  const canvas=document.getElementById("pdfCanvas");
  const context=canvas.getContext("2d");
  const pageInfo=document.getElementById("pageInfo");
+ const pageInput=document.getElementById("pageInput");
+ const searchInput=document.getElementById("searchInput");
+ const searchInfo=document.getElementById("searchInfo");
  const prev=document.getElementById("prev");
  const next=document.getElementById("next");
- let pdf=null,pageNumber=1,zoom=1,renderTask=null;
+ const prevMatch=document.getElementById("prevMatch");
+ const nextMatch=document.getElementById("nextMatch");
+ let pdf=null,pageNumber=1,zoom=1,renderTask=null,matchingPages=[],matchIndex=-1;
  function showError(message){statusEl.style.display="none";errorEl.style.display="block";errorEl.textContent=message;}
  async function renderPage(){
    if(!pdf)return;
@@ -203,15 +231,65 @@ canvas{display:block;background:white;box-shadow:0 2px 12px #0002;max-width:100%
    canvas.style.width=viewport.width+"px";
    canvas.style.height=viewport.height+"px";
    pageInfo.textContent=pageNumber+" / "+pdf.numPages;
+   pageInput.max=String(pdf.numPages);
+   pageInput.value=String(pageNumber);
    prev.disabled=pageNumber<=1;next.disabled=pageNumber>=pdf.numPages;
    renderTask=page.render({canvasContext:context,viewport:viewport,transform:ratio!==1?[ratio,0,0,ratio,0,0]:null});
    await renderTask.promise;
    document.getElementById("pageArea").scrollTop=0;
  }
- prev.addEventListener("click",async()=>{if(pageNumber>1){pageNumber--;try{await renderPage();}catch(e){showError("Unable to render this page. Please try again.");}}});
- next.addEventListener("click",async()=>{if(pageNumber<pdf.numPages){pageNumber++;try{await renderPage();}catch(e){showError("Unable to render this page. Please try again.");}}});
- document.getElementById("zoomIn").addEventListener("click",async()=>{zoom=Math.min(zoom+0.2,2.6);try{await renderPage();}catch(e){showError("Unable to zoom this page.");}});
- document.getElementById("zoomOut").addEventListener("click",async()=>{zoom=Math.max(0.6,zoom-0.2);try{await renderPage();}catch(e){showError("Unable to zoom this page.");}});
+ async function goToPage(value){
+   if(!pdf)return;
+   const requested=Number(value);
+   if(!Number.isInteger(requested)||requested<1||requested>pdf.numPages){
+     pageInput.value=String(pageNumber);
+     searchInfo.textContent="Enter page 1–"+pdf.numPages;
+     return;
+   }
+   pageNumber=requested;
+   try{await renderPage();}catch(e){if(e&&e.name!=="RenderingCancelledException")showError("Unable to render this page. Please try again.");}
+ }
+ async function searchDocument(){
+   const query=searchInput.value.trim().toLocaleLowerCase();
+   if(!pdf||!query){searchInfo.textContent="Enter a word or phrase";return;}
+   searchInfo.textContent="Searching…";
+   matchingPages=[];matchIndex=-1;
+   prevMatch.disabled=true;nextMatch.disabled=true;
+   try{
+     for(let page=1;page<=pdf.numPages;page++){
+       const pdfPage=await pdf.getPage(page);
+       const textContent=await pdfPage.getTextContent();
+       const pageText=textContent.items.map(item=>item.str||"").join(" ").toLocaleLowerCase();
+       if(pageText.includes(query))matchingPages.push(page);
+     }
+     if(!matchingPages.length){
+       searchInfo.textContent="No matches found";
+       return;
+     }
+     matchIndex=0;
+     searchInfo.textContent=matchingPages.length+" matching page(s)";
+     prevMatch.disabled=false;nextMatch.disabled=false;
+     await goToPage(matchingPages[matchIndex]);
+   }catch(error){
+     searchInfo.textContent="Search failed. Try again.";
+   }
+ }
+ async function moveMatch(direction){
+   if(!matchingPages.length)return;
+   matchIndex=(matchIndex+direction+matchingPages.length)%matchingPages.length;
+   searchInfo.textContent=(matchIndex+1)+" of "+matchingPages.length+" matching page(s)";
+   await goToPage(matchingPages[matchIndex]);
+ }
+ prev.addEventListener("click",()=>goToPage(pageNumber-1));
+ next.addEventListener("click",()=>goToPage(pageNumber+1));
+ document.getElementById("goPage").addEventListener("click",()=>goToPage(pageInput.value));
+ pageInput.addEventListener("keydown",event=>{if(event.key==="Enter")goToPage(pageInput.value);});
+ document.getElementById("searchButton").addEventListener("click",searchDocument);
+ searchInput.addEventListener("keydown",event=>{if(event.key==="Enter")searchDocument();});
+ prevMatch.addEventListener("click",()=>moveMatch(-1));
+ nextMatch.addEventListener("click",()=>moveMatch(1));
+ document.getElementById("zoomIn").addEventListener("click",async()=>{zoom=Math.min(zoom+0.2,2.6);try{await renderPage();}catch(e){if(e&&e.name!=="RenderingCancelledException")showError("Unable to zoom this page.");}});
+ document.getElementById("zoomOut").addEventListener("click",async()=>{zoom=Math.max(0.6,zoom-0.2);try{await renderPage();}catch(e){if(e&&e.name!=="RenderingCancelledException")showError("Unable to zoom this page.");}});
  if(!window.pdfjsLib){showError("The PDF reader could not load. Check your internet connection and try again.");return;}
  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
  pdfjsLib.getDocument({url:pdfUrl}).promise.then(async(document)=>{pdf=document;statusEl.style.display="none";await renderPage();})

@@ -7,6 +7,11 @@ const corsHeaders = {
 };
 
 const LANGUAGES = ["Koine Greek", "Biblical Hebrew", "Biblical Aramaic"];
+const LANGUAGE_CODES: Record<string, string> = {
+  "Koine Greek": "grc",
+  "Biblical Hebrew": "hbo",
+  "Biblical Aramaic": "arc",
+};
 const DIRECTIONS = ["biblical-to-english", "english-to-biblical"];
 
 const json = (body: unknown, status = 200) =>
@@ -27,6 +32,130 @@ function getOutputText(response: any): string {
     }
   }
   return parts.join("\n").trim();
+}
+
+function normalizeTerm(value: string): string {
+  return value.normalize("NFC").trim().toLocaleLowerCase();
+}
+
+function isSingleWord(value: string): boolean {
+  return !!value && !/\s/u.test(value.trim());
+}
+
+async function saveAiDraft(
+  admin: any,
+  language: string,
+  submittedText: string,
+  analysis: any,
+  model: string,
+) {
+  const languageCode = LANGUAGE_CODES[language];
+  const firstWord = Array.isArray(analysis?.word_analysis)
+    ? analysis.word_analysis.find((item: any) => item && typeof item === "object")
+    : null;
+
+  const lemma = typeof firstWord?.lemma === "string" && firstWord.lemma.trim()
+    ? firstWord.lemma.trim().normalize("NFC")
+    : submittedText.trim().normalize("NFC");
+  const normalizedLemma = normalizeTerm(lemma);
+  const partOfSpeech = typeof firstWord?.part_of_speech === "string" && firstWord.part_of_speech.trim()
+    ? firstWord.part_of_speech.trim()
+    : "unknown";
+
+  if (!languageCode || !normalizedLemma || normalizedLemma.length > 100) {
+    return { saved: false, reason: "The AI did not return a usable dictionary lemma." };
+  }
+
+  let entry: any = null;
+  const existing = await admin
+    .from("fides_lexicon_entries")
+    .select("id, entry_status")
+    .eq("language_code", languageCode)
+    .eq("normalized_lemma", normalizedLemma)
+    .eq("part_of_speech", partOfSpeech)
+    .maybeSingle();
+
+  if (existing.error) throw existing.error;
+  entry = existing.data;
+
+  if (!entry) {
+    const inserted = await admin
+      .from("fides_lexicon_entries")
+      .insert({
+        language_code: languageCode,
+        lemma,
+        normalized_lemma: normalizedLemma,
+        transliteration: typeof firstWord?.transliteration === "string" ? firstWord.transliteration : null,
+        part_of_speech: partOfSpeech,
+        grammatical_notes: typeof firstWord?.morphology === "string" ? firstWord.morphology : null,
+        entry_status: "draft",
+        primary_source_id: null,
+        editorial_notes: `AI-generated draft created by model ${model}. No scholarly source has been attached; academic review is required.`,
+      })
+      .select("id, entry_status")
+      .single();
+
+    if (inserted.error) {
+      // Another request may have inserted the same lemma at the same time.
+      if (inserted.error.code !== "23505") throw inserted.error;
+      const retry = await admin
+        .from("fides_lexicon_entries")
+        .select("id, entry_status")
+        .eq("language_code", languageCode)
+        .eq("normalized_lemma", normalizedLemma)
+        .eq("part_of_speech", partOfSpeech)
+        .single();
+      if (retry.error) throw retry.error;
+      entry = retry.data;
+    } else {
+      entry = inserted.data;
+    }
+  }
+
+  const meanings = Array.isArray(firstWord?.meanings)
+    ? firstWord.meanings.filter((value: unknown) => typeof value === "string" && value.trim()).slice(0, 8)
+    : [];
+
+  if (meanings.length) {
+    const senseRows = meanings.map((gloss: string, index: number) => ({
+      entry_id: entry.id,
+      sense_number: index + 1,
+      gloss: gloss.trim().slice(0, 300),
+      definition: typeof firstWord?.contextual_role === "string"
+        ? firstWord.contextual_role.slice(0, 1200)
+        : "AI-generated preliminary explanation; requires academic review.",
+      source_id: null,
+      verification_status: "unreviewed",
+    }));
+
+    const senses = await admin
+      .from("fides_lexicon_senses")
+      .upsert(senseRows, { onConflict: "entry_id,sense_number", ignoreDuplicates: true });
+    if (senses.error) throw senses.error;
+  }
+
+  const submittedForm = submittedText.trim().normalize("NFC");
+  if (normalizeTerm(submittedForm) !== normalizedLemma) {
+    const form = await admin
+      .from("fides_lexicon_forms")
+      .upsert({
+        entry_id: entry.id,
+        form: submittedForm,
+        normalized_form: normalizeTerm(submittedForm),
+        transliteration: typeof firstWord?.transliteration === "string" ? firstWord.transliteration : null,
+        morphology: typeof firstWord?.morphology === "string" ? firstWord.morphology : "AI-proposed form; requires academic review.",
+        source_id: null,
+        verification_status: "unreviewed",
+      }, { onConflict: "entry_id,normalized_form,morphology", ignoreDuplicates: true });
+    if (form.error) throw form.error;
+  }
+
+  return {
+    saved: true,
+    entry_id: entry.id,
+    entry_status: entry.entry_status,
+    lemma,
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -89,7 +218,7 @@ Deno.serve(async (req: Request) => {
     const instructions = `You are the academic biblical-language assistant for ABANTU FIDES.
 Analyse the submitted text for the translation direction: ${directionLabel}.
 The language selected is ${languageLabel}. Distinguish Koine Greek, Biblical Hebrew, and Biblical Aramaic; never silently substitute one for another.
-For a single word, identify the lemma/root where possible, the submitted inflected form, transliteration/pronunciation, part of speech, morphology, and context-sensitive meanings.
+For a single word, identify the dictionary lemma/root where possible, the submitted inflected form, transliteration/pronunciation, part of speech, morphology, and context-sensitive meanings.
 For a sentence, provide a readable translation and explain important word forms and syntax.
 Never invent a lexicon citation, manuscript reading, biblical occurrence, or Scripture reference. If you cannot verify an occurrence, say so. Do not claim that a generated English-to-ancient-language translation is an attested biblical quotation. Mark reconstructed translations as proposed/reconstructed.
 Clearly distinguish established linguistic information from contextual interpretation. If the text is ambiguous, give alternatives and explain why.
@@ -139,6 +268,28 @@ If the input is English to a biblical language, explain that the rendering is a 
       return json({ error: "The translation result could not be formatted. Please try again." }, 502);
     }
 
+    let lexiconSave: any = { saved: false, reason: "Only single-word searches from a biblical language are saved as AI drafts." };
+    if (direction === "biblical-to-english" && isSingleWord(text)) {
+      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!serviceRoleKey) {
+        lexiconSave = { saved: false, reason: "Server-side lexicon saving is not configured yet." };
+      } else {
+        try {
+          const admin = createClient(supabaseUrl, serviceRoleKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          });
+          lexiconSave = await saveAiDraft(admin, language, text, analysis, model);
+        } catch (saveError) {
+          console.error("AI lexicon draft could not be saved:", saveError);
+          lexiconSave = { saved: false, reason: "The AI answer was returned, but its draft could not be saved." };
+        }
+      }
+    }
+
+    const notice = lexiconSave.saved
+      ? "AI-generated draft saved to the FIDES lexicon. It is not academically verified."
+      : "AI-generated analysis. It has not yet been cross-checked against the FIDES verified lexicon.";
+
     return json({
       ok: true,
       language,
@@ -147,7 +298,8 @@ If the input is English to a biblical language, explain that the rendering is a 
       provider: "OpenAI Responses API",
       model,
       verified_lexicon: false,
-      notice: "AI-generated analysis. It has not yet been cross-checked against the FIDES verified lexicon.",
+      lexicon_save: lexiconSave,
+      notice,
     });
   } catch (error) {
     console.error("FIDES translation function error:", error);

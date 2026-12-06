@@ -4,7 +4,7 @@ import { useTheme } from "../theme/ThemeContext";
 import { FONTS } from "../theme/colors";
 import { supabase } from "../lib/supabase";
 import BiblicalKeyboard from "../components/BiblicalKeyboard";
-import { searchVerifiedLexicon } from "../lib/fidesLexicon";
+import { searchLexicon } from "../lib/fidesLexicon";
 
 const LANGUAGES = ["Koine Greek", "Biblical Hebrew", "Biblical Aramaic"];
 
@@ -73,7 +73,7 @@ export default function DictionaryScreen() {
       // Verified FIDES lexicon is always checked before AI translation.
       // If no verified single-word entry exists, continue to the AI service.
       try {
-        const verifiedMatch = await searchVerifiedLexicon({
+        const verifiedMatch = await searchLexicon({
           language,
           text: submittedText,
         });
@@ -183,9 +183,9 @@ export default function DictionaryScreen() {
 
       {!!lexiconResult && (
         <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.gold }]}>
-          <Text style={[styles.resultHeading, { color: colors.burgundy }]}>Verified FIDES lexicon</Text>
+          <Text style={[styles.resultHeading, { color: colors.burgundy }]}>FIDES lexicon result</Text>
           <Text style={[styles.noticeText, { color: colors.muted }]}>
-            These results come from entries marked verified in the FIDES academic database.
+            Existing FIDES entries are shown with their academic status. AI-generated drafts are not verified.
           </Text>
           {lexiconResult.entries.map((entry) => (
             <View key={entry.id} style={[styles.wordCard, { backgroundColor: colors.surfaceAlt, marginTop: 10 }]}>
@@ -202,11 +202,11 @@ export default function DictionaryScreen() {
               ))}
               {!!entry.senses?.length && (
                 <View style={styles.analysisList}>
-                  <Text style={[styles.resultHeading, { color: colors.text }]}>Verified meanings</Text>
+                  <Text style={[styles.resultHeading, { color: colors.text }]}>Meanings</Text>
                   {entry.senses.map((sense) => (
                     <View key={sense.id}>
                       <Text style={[styles.noticeText, { color: colors.text }]}>
-                        {sense.sense_number}. {sense.gloss}
+                        {sense.sense_number}. {sense.gloss} · {sense.verification_status}
                       </Text>
                       {!!sense.definition && <Text style={[styles.noticeText, { color: colors.text }]}>{sense.definition}</Text>}
                       {!!sense.contextual_note && <Text style={[styles.resultMeta, { color: colors.muted }]}>{sense.contextual_note}</Text>}
@@ -216,7 +216,7 @@ export default function DictionaryScreen() {
               )}
               {!!entry.references?.length && (
                 <View style={styles.analysisList}>
-                  <Text style={[styles.resultHeading, { color: colors.text }]}>Verified Scripture references</Text>
+                  <Text style={[styles.resultHeading, { color: colors.text }]}>Reviewed Scripture references</Text>
                   {entry.references.map((reference) => (
                     <Text key={reference.id} style={[styles.noticeText, { color: colors.text }]}>
                       {reference.reference_label}
@@ -280,7 +280,7 @@ export default function DictionaryScreen() {
       <View style={[styles.notice, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
         <Text style={[styles.noticeTitle, { color: colors.text }]}>Academic accuracy matters</Text>
         <Text style={[styles.noticeText, { color: colors.muted }]}>FIDES will distinguish verified dictionary definitions from contextual AI explanations. Scripture references and grammatical claims will be shown only when supported by reliable sources.</Text>
-        <Text style={[styles.statusText, { color: colors.gold }]}>Verified FIDES entries are searched first. AI analysis is used only when no verified single-word entry matches.</Text>
+        <Text style={[styles.statusText, { color: colors.gold }]}>Existing FIDES entries, including AI-generated drafts, are searched first. If no matching entry exists, AI analysis is requested. New AI single-word analyses are saved as drafts for later searches and academic review.</Text>
       </View>
     </ScrollView>
   );

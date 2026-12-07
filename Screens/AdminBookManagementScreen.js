@@ -684,6 +684,8 @@ const styles = StyleSheet.create({
   rejectButtonText: { color: "#B3484B", fontFamily: FONTS.body, fontSize: 11, fontWeight: "bold" },
   expiredWarning: { color: "#9B3535", fontFamily: FONTS.body, fontSize: 11, width: "100%" },
   center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 25, gap: 12 },
+  heading: { fontFamily: FONTS.heading, fontSize: 20, fontWeight: "bold", textAlign: "center" },
+  muted: { fontFamily: FONTS.body, fontSize: 12, lineHeight: 18, textAlign: "center" },
   hero: { padding: 20, borderRadius: 16 },
   heroEyebrow: { color: "#E8D4A7", fontSize: 10, letterSpacing: 1.5, fontWeight: "bold" },
   heroTitle: { color: "#FFFFFF", fontFamily: FONTS.heading, fontSize: 23, fontWeight: "bold", marginTop: 8 },

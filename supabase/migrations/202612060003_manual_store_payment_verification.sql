@@ -193,7 +193,8 @@ begin
   end if;
 
   return query
-    select p_submission_id, v_order.order_reference, v_decision || 'd';
+    select p_submission_id, v_order.order_reference,
+      case when v_decision = 'approve' then 'approved' else 'rejected' end;
 end;
 $$;
 

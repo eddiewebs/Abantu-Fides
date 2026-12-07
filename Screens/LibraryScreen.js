@@ -11,6 +11,7 @@ import {
   BackHandler,
   Platform,
   Alert,
+  Image,
 } from "react-native";
 
 import { WebView } from "react-native-webview";
@@ -388,6 +389,45 @@ export default function LibraryScreen() {
   const webViewRef = useRef(null);
   const [activeTab, setActiveTab] = useState("Discover");
   const [isStoreAdmin, setIsStoreAdmin] = useState(false);
+  const [storeBooks, setStoreBooks] = useState([]);
+  const [storeBooksLoading, setStoreBooksLoading] = useState(false);
+  const [storeBooksError, setStoreBooksError] = useState("");
+  const [storeBookSearch, setStoreBookSearch] = useState("");
+
+  const loadStoreBooks = useCallback(async () => {
+    setStoreBooksLoading(true);
+    setStoreBooksError("");
+    try {
+      const { data, error } = await supabase
+        .from("store_books")
+        .select("id,title,author,description,language,price_tzs,cover_path,store_categories(name)")
+        .eq("status", "published")
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const rows = await Promise.all(
+        (data || []).map(async (book) => {
+          if (!book.cover_path) return { ...book, coverUrl: null };
+          const { data: coverData, error: coverError } = await supabase.storage
+            .from("store-covers")
+            .createSignedUrl(book.cover_path, 3600);
+          return {
+            ...book,
+            coverUrl: coverError ? null : coverData?.signedUrl || null,
+          };
+        })
+      );
+
+      setStoreBooks(rows);
+    } catch (error) {
+      setStoreBooksError(
+        error?.message || "Unable to load the Premium Bookstore."
+      );
+    } finally {
+      setStoreBooksLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -519,6 +559,10 @@ export default function LibraryScreen() {
   useEffect(() => {
     if (activeTab === "My Library") loadDocuments();
   }, [activeTab, loadDocuments]);
+
+  useEffect(() => {
+    if (activeTab === "Premium" && !isStoreAdmin) loadStoreBooks();
+  }, [activeTab, isStoreAdmin, loadStoreBooks]);
 
   useEffect(() => {
     if (!readerUrl || Platform.OS !== "android") return undefined;
@@ -894,12 +938,152 @@ export default function LibraryScreen() {
 
     if (activeTab === "Premium") {
       if (isStoreAdmin) return <AdminBookManagementScreen />;
+
+      const visibleBooks = storeBooks.filter((book) => {
+        const query = storeBookSearch.trim().toLowerCase();
+        if (!query) return true;
+        return [
+          book.title,
+          book.author,
+          book.description,
+          book.language,
+          book.store_categories?.name,
+        ].some((value) => String(value || "").toLowerCase().includes(query));
+      });
+
       return (
-        <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.largeIcon, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.largeIconText, { color: colors.gold }]}>✦</Text></View>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>FIDES Premium Bookstore</Text>
-          <Text style={[styles.bodyText, { color: colors.muted }]}>Browse academic and theological books offered by ABANTU FIDES. Published titles will appear here when the bookstore catalogue is ready.</Text>
-          <View style={[styles.statusPill, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.statusText, { color: colors.gold }]}>Bookstore catalogue coming soon</Text></View>
+        <View style={styles.storeSection}>
+          <View style={[styles.storeHero, { backgroundColor: colors.burgundy }]}>
+            <Text style={styles.storeEyebrow}>ABANTU FIDES · PREMIUM COLLECTION</Text>
+            <Text style={styles.storeHeroTitle}>Theological & Biblical Studies</Text>
+            <Text style={styles.storeHeroText}>
+              Explore academic resources selected for deeper study, research and formation.
+            </Text>
+            <Text style={styles.storeHeroCount}>
+              {storeBooks.length} published {storeBooks.length === 1 ? "title" : "titles"}
+            </Text>
+          </View>
+
+          <View style={styles.storeHeadingRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sectionHeading, { color: colors.burgundy }]}>Available books</Text>
+              <Text style={[styles.collectionSubtitle, { color: colors.muted }]}>
+                Only published titles are displayed.
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={loadStoreBooks}
+              style={[styles.refreshButton, { backgroundColor: colors.surfaceAlt }]}
+              accessibilityLabel="Refresh bookstore"
+            >
+              <Text style={[styles.refreshText, { color: colors.gold }]}>↻</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TextInput
+            value={storeBookSearch}
+            onChangeText={setStoreBookSearch}
+            placeholder="Search title, author or subject..."
+            placeholderTextColor={colors.muted}
+            style={[
+              styles.librarySearch,
+              {
+                color: colors.text,
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          />
+
+          {!!storeBooksError && (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorBoxText}>{storeBooksError}</Text>
+              <TouchableOpacity onPress={loadStoreBooks}>
+                <Text style={styles.errorAction}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {storeBooksLoading ? (
+            <View style={styles.libraryLoading}>
+              <ActivityIndicator color={colors.gold} />
+              <Text style={[styles.collectionSubtitle, { color: colors.muted }]}>
+                Loading published books...
+              </Text>
+            </View>
+          ) : visibleBooks.length === 0 ? (
+            <View style={[styles.emptyLibrary, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.emptyLibraryIcon, { backgroundColor: colors.surfaceAlt }]}>
+                <Text style={[styles.emptyLibraryGlyph, { color: colors.gold }]}>▤</Text>
+              </View>
+              <Text style={[styles.emptyLibraryTitle, { color: colors.text }]}>
+                {storeBooks.length === 0 ? "No published books yet" : "No matching books"}
+              </Text>
+              <Text style={[styles.bodyText, { color: colors.muted, textAlign: "center" }]}>
+                {storeBooks.length === 0
+                  ? "New titles will appear here after the administrator publishes them."
+                  : "Try another title, author or subject."}
+              </Text>
+              <TouchableOpacity
+                onPress={loadStoreBooks}
+                style={[styles.emptyUploadButton, { backgroundColor: colors.burgundy }]}
+              >
+                <Text style={styles.primaryButtonText}>Refresh catalogue</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.storeBookList}>
+              {visibleBooks.map((book) => (
+                <View
+                  key={book.id}
+                  style={[
+                    styles.storeBookCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  {book.coverUrl ? (
+                    <Image
+                      source={{ uri: book.coverUrl }}
+                      style={styles.storeBookCover}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={[styles.storeBookCover, styles.storeBookCoverFallback, { backgroundColor: colors.surfaceAlt }]}>
+                      <Text style={[styles.storeBookCoverGlyph, { color: colors.gold }]}>✦</Text>
+                      <Text style={[styles.storeBookCoverLabel, { color: colors.muted }]}>FIDES</Text>
+                    </View>
+                  )}
+                  <View style={styles.storeBookDetails}>
+                    <Text style={[styles.storeBookTitle, { color: colors.text }]}>{book.title}</Text>
+                    <Text style={[styles.storeBookAuthor, { color: colors.muted }]}>by {book.author}</Text>
+                    {!!book.store_categories?.name && (
+                      <Text style={[styles.storeBookCategory, { color: colors.gold }]}>
+                        {book.store_categories.name}
+                      </Text>
+                    )}
+                    {!!book.language && (
+                      <Text style={[styles.storeBookMeta, { color: colors.muted }]}>
+                        Language: {book.language}
+                      </Text>
+                    )}
+                    {!!book.description && (
+                      <Text style={[styles.storeBookDescription, { color: colors.muted }]} numberOfLines={4}>
+                        {book.description}
+                      </Text>
+                    )}
+                    <Text style={[styles.storeBookPrice, { color: colors.burgundy }]}>
+                      {Number(book.price_tzs || 0) === 0
+                        ? "Free"
+                        : "TSh " + Number(book.price_tzs).toLocaleString()}
+                    </Text>
+                    <Text style={[styles.storeBookAvailability, { color: colors.muted }]}>
+                      Published · ABANTU FIDES
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       );
     }
@@ -991,6 +1175,27 @@ const styles = StyleSheet.create({
   statusPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, marginTop: 17 },
   statusText: { fontFamily: FONTS.body, fontSize: 10, fontWeight: "bold" },
   footer: { textAlign: "center", fontFamily: FONTS.body, fontSize: 9, letterSpacing: 1.4, marginTop: 25 },
+  storeSection: { gap: 14 },
+  storeHero: { padding: 20, borderRadius: 16 },
+  storeEyebrow: { color: "#E8D4A7", fontFamily: FONTS.body, fontSize: 9, fontWeight: "bold", letterSpacing: 1.5 },
+  storeHeroTitle: { color: "#FFFFFF", fontFamily: FONTS.heading, fontSize: 22, fontWeight: "bold", marginTop: 12, lineHeight: 28 },
+  storeHeroText: { color: "#F1E7DC", fontFamily: FONTS.body, fontSize: 12, lineHeight: 19, marginTop: 7 },
+  storeHeroCount: { color: "#E8D4A7", fontFamily: FONTS.body, fontSize: 10, fontWeight: "bold", marginTop: 14 },
+  storeHeadingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  storeBookList: { gap: 12 },
+  storeBookCard: { flexDirection: "row", borderWidth: 1, borderRadius: 13, padding: 11, gap: 12, overflow: "hidden" },
+  storeBookCover: { width: 94, height: 132, borderRadius: 7, backgroundColor: "#E9E1D5" },
+  storeBookCoverFallback: { alignItems: "center", justifyContent: "center", padding: 5 },
+  storeBookCoverGlyph: { fontSize: 27 },
+  storeBookCoverLabel: { fontFamily: FONTS.body, fontSize: 8, fontWeight: "bold", letterSpacing: 1, marginTop: 5 },
+  storeBookDetails: { flex: 1, gap: 4 },
+  storeBookTitle: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold", lineHeight: 18 },
+  storeBookAuthor: { fontFamily: FONTS.body, fontSize: 10 },
+  storeBookCategory: { fontFamily: FONTS.body, fontSize: 9, fontWeight: "bold", marginTop: 2 },
+  storeBookMeta: { fontFamily: FONTS.body, fontSize: 9 },
+  storeBookDescription: { fontFamily: FONTS.body, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  storeBookPrice: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold", marginTop: 5 },
+  storeBookAvailability: { fontFamily: FONTS.body, fontSize: 8, marginTop: 1 },
   readerScreen: { flex: 1 },
   readerHeader: { minHeight: 66, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", borderBottomWidth: 1 },
   readerBackButton: { width: 38, height: 38, borderRadius: 10, justifyContent: "center", alignItems: "center" },

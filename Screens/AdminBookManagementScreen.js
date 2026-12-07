@@ -615,7 +615,7 @@ export default function AdminBookManagementScreen() {
         </View>
       ))}
         </>
-      ) : (
+      ) : activeSection === "payments" ? (
         <View style={styles.paymentSection}>
           <View style={[styles.paymentIntro, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Payment Verification</Text>

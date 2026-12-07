@@ -60,6 +60,13 @@ export default function AdminBookManagementScreen() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState(null);
+  const [activeSection, setActiveSection] = useState("books");
+  const [submissions, setSubmissions] = useState([]);
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [reviewingId, setReviewingId] = useState(null);
+  const [submissionFilter, setSubmissionFilter] = useState("submitted");
+  const [paymentError, setPaymentError] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState("");
 
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -93,6 +100,46 @@ export default function AdminBookManagementScreen() {
     }
   }, []);
 
+  const loadSubmissions = useCallback(async () => {
+    setLoadingSubmissions(true);
+    setPaymentError("");
+    try {
+      const { data, error: queryError } = await supabase
+        .from("store_payment_submissions")
+        .select(`
+          id,
+          user_id,
+          transaction_id,
+          sender_network,
+          status,
+          submitted_at,
+          reviewed_at,
+          admin_note,
+          order:store_orders!store_payment_submissions_order_id_fkey (
+            order_reference,
+            total_tzs,
+            currency,
+            status,
+            expires_at,
+            created_at,
+            items:store_order_items!store_order_items_order_id_fkey (
+              title_snapshot,
+              author_snapshot,
+              format_snapshot,
+              price_tzs
+            )
+          )
+        `)
+        .order("submitted_at", { ascending: false });
+      if (queryError) throw queryError;
+      setSubmissions(data || []);
+    } catch (e) {
+      setPaymentError(e.message || "Unable to load payment submissions.");
+    } finally {
+      setLoadingSubmissions(false);
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     async function verify() {
@@ -101,7 +148,7 @@ export default function AdminBookManagementScreen() {
         if (authError) throw authError;
         const email = data?.user?.email?.trim().toLowerCase();
         if (alive) setAuthorized(email === ADMIN_EMAIL);
-        if (email === ADMIN_EMAIL) await loadBooks();
+        if (email === ADMIN_EMAIL) await Promise.all([loadBooks(), loadSubmissions()]);
       } catch (e) {
         if (alive) setError(e.message || "Unable to verify administrator access.");
       } finally {
@@ -110,7 +157,62 @@ export default function AdminBookManagementScreen() {
     }
     verify();
     return () => { alive = false; };
-  }, [loadBooks]);
+  }, [loadBooks, loadSubmissions]);
+
+  function reviewSubmission(submission, decision) {
+    const order = submission.order || {};
+    const title = decision === "approve" ? "Verify and approve payment?" : "Reject payment claim?";
+    const message = decision === "approve"
+      ? "Only approve after you have independently found this exact transaction ID in your HaloPesa transaction history and confirmed the amount matches this order. The student's submitted ID alone is not proof. Approval unlocks the purchased book(s).\n\nOrder: " + (order.order_reference || "Unknown") + "\nTransaction: " + submission.transaction_id + "\nAmount: TSh " + Number(order.total_tzs || 0).toLocaleString()
+      : "Reject this student's payment claim? No books will be unlocked.";
+    Alert.alert(title, message, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: decision === "approve" ? "I verified — approve" : "Reject claim",
+        style: decision === "approve" ? "default" : "destructive",
+        onPress: async () => {
+          setReviewingId(submission.id);
+          setPaymentError("");
+          setPaymentNotice("");
+          try {
+            const { data, error: invokeError } = await supabase.functions.invoke("review-store-payment", {
+              body: {
+                submission_id: submission.id,
+                decision,
+                admin_note: null,
+              },
+            });
+            if (invokeError) throw invokeError;
+            if (data?.error) throw new Error(data.error);
+            setPaymentNotice(decision === "approve"
+              ? "Payment approved. The order is paid and its book entitlements have been granted."
+              : "Payment claim rejected.");
+            await Promise.all([loadSubmissions(), loadBooks()]);
+          } catch (e) {
+            setPaymentError(e.message || "Unable to review this payment claim.");
+          } finally {
+            setReviewingId(null);
+          }
+        },
+      },
+    ]);
+  }
+
+  function formatNetwork(network) {
+    const names = {
+      mpesa: "M-Pesa",
+      mixx_by_yas: "Mixx by Yas",
+      airtel_money: "Airtel Money",
+      halopesa: "HaloPesa",
+    };
+    return names[network] || network || "Not provided";
+  }
+
+  function formatDate(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+  }
 
   function resetForm() {
     setEditingId(null);
@@ -364,6 +466,28 @@ export default function AdminBookManagementScreen() {
         <Text style={styles.adminEmail}>{ADMIN_EMAIL}</Text>
       </View>
 
+      <View style={[styles.sectionTabs, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <TouchableOpacity
+          onPress={() => setActiveSection("books")}
+          style={[styles.sectionTab, activeSection === "books" && { backgroundColor: colors.burgundy }]}
+        >
+          <Text style={[styles.sectionTabText, { color: activeSection === "books" ? "#FFFFFF" : colors.text }]}>Book Management</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => { setActiveSection("payments"); loadSubmissions(); }}
+          style={[styles.sectionTab, activeSection === "payments" && { backgroundColor: colors.burgundy }]}
+        >
+          <Text style={[styles.sectionTabText, { color: activeSection === "payments" ? "#FFFFFF" : colors.text }]}>Payment Verification</Text>
+          {submissions.filter((item) => item.status === "submitted").length > 0 && (
+            <View style={styles.pendingBadge}>
+              <Text style={styles.pendingBadgeText}>{submissions.filter((item) => item.status === "submitted").length}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {activeSection === "books" ? (
+        <>
       <View style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>{editingId ? "Edit book listing" : "Add a new book"}</Text>
         <Text style={[styles.helper, { color: colors.muted }]}>Complete the details, add a cover and attach one or more digital formats.</Text>
@@ -427,6 +551,108 @@ export default function AdminBookManagementScreen() {
           </View>
         </View>
       ))}
+        </>
+      ) : (
+        <View style={styles.paymentSection}>
+          <View style={[styles.paymentIntro, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Payment Verification</Text>
+            <Text style={[styles.helper, { color: colors.muted }]}>
+              Review student-submitted mobile-money claims. Check each transaction in your actual HaloPesa transaction history before approving.
+            </Text>
+            <Text style={styles.verificationWarning}>
+              IMPORTANT: A transaction ID entered by a student is only a claim, not proof of payment. Never approve from this screen until you have independently verified the transaction and exact amount.
+            </Text>
+          </View>
+
+          <View style={styles.filterRow}>
+            {[
+              { key: "submitted", label: "Pending" },
+              { key: "approved", label: "Approved" },
+              { key: "rejected", label: "Rejected" },
+              { key: "all", label: "All" },
+            ].map((filter) => (
+              <TouchableOpacity
+                key={filter.key}
+                onPress={() => setSubmissionFilter(filter.key)}
+                style={[styles.filterChip, { backgroundColor: submissionFilter === filter.key ? colors.burgundy : colors.surface, borderColor: submissionFilter === filter.key ? colors.burgundy : colors.border }]}
+              >
+                <Text style={{ color: submissionFilter === filter.key ? "#FFFFFF" : colors.text, fontSize: 11, fontWeight: "bold" }}>{filter.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity onPress={loadSubmissions} style={styles.refreshPayments}>
+              <Text style={{ color: colors.gold, fontSize: 11, fontWeight: "bold" }}>Refresh</Text>
+            </TouchableOpacity>
+          </View>
+
+          {!!paymentError && <Text style={styles.error}>{paymentError}</Text>}
+          {!!paymentNotice && <Text style={[styles.notice, { color: colors.gold }]}>{paymentNotice}</Text>}
+
+          {loadingSubmissions ? (
+            <ActivityIndicator color={colors.gold} />
+          ) : submissions.filter((item) => submissionFilter === "all" || item.status === submissionFilter).length === 0 ? (
+            <View style={[styles.emptyPayments, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.bookTitle, { color: colors.text }]}>No {submissionFilter === "all" ? "" : submissionFilter + " "}payment submissions</Text>
+              <Text style={[styles.helper, { color: colors.muted }]}>New student payment claims will appear here after they submit their transaction details.</Text>
+            </View>
+          ) : submissions
+            .filter((item) => submissionFilter === "all" || item.status === submissionFilter)
+            .map((submission) => {
+              const order = submission.order || {};
+              const orderItems = Array.isArray(order.items) ? order.items : [];
+              const expired = order.expires_at && new Date(order.expires_at).getTime() <= Date.now();
+              return (
+                <View key={submission.id} style={[styles.submissionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <View style={styles.submissionTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.bookTitle, { color: colors.text }]}>{order.order_reference || "Order reference unavailable"}</Text>
+                      <Text style={[styles.helper, { color: colors.muted }]}>Submitted {formatDate(submission.submitted_at)}</Text>
+                    </View>
+                    <View style={[styles.statusPill, { backgroundColor: submission.status === "approved" ? "#E1F1E7" : submission.status === "rejected" ? "#F8E5E5" : "#F5EBD6" }]}>
+                      <Text style={{ color: submission.status === "approved" ? "#27633D" : submission.status === "rejected" ? "#9B3535" : "#8A6426", fontSize: 10, fontWeight: "bold" }}>{submission.status.toUpperCase()}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.paymentFacts}>
+                    <Text style={[styles.paymentFact, { color: colors.text }]}>Amount: <Text style={styles.paymentFactStrong}>TSh {Number(order.total_tzs || 0).toLocaleString()}</Text></Text>
+                    <Text style={[styles.paymentFact, { color: colors.text }]}>Sender network: <Text style={styles.paymentFactStrong}>{formatNetwork(submission.sender_network)}</Text></Text>
+                    <Text style={[styles.paymentFact, { color: colors.text }]}>Transaction ID: <Text style={styles.paymentFactStrong}>{submission.transaction_id}</Text></Text>
+                    <Text style={[styles.paymentFact, { color: colors.text }]}>Student account ID: <Text style={styles.paymentFactStrong}>{submission.user_id}</Text></Text>
+                    <Text style={[styles.paymentFact, { color: colors.text }]}>Order status: <Text style={styles.paymentFactStrong}>{order.status || "Unknown"}</Text></Text>
+                    <Text style={[styles.paymentFact, { color: colors.text }]}>Order expires: <Text style={styles.paymentFactStrong}>{formatDate(order.expires_at)}</Text></Text>
+                  </View>
+
+                  <Text style={[styles.label, { color: colors.text }]}>Books in this order</Text>
+                  {orderItems.length ? orderItems.map((item, index) => (
+                    <Text key={index} style={[styles.helper, { color: colors.muted }]}>• {item.title_snapshot} — {item.author_snapshot} ({String(item.format_snapshot || "").toUpperCase()}) · TSh {Number(item.price_tzs || 0).toLocaleString()}</Text>
+                  )) : <Text style={[styles.helper, { color: colors.muted }]}>Order item details unavailable.</Text>}
+
+                  {!!submission.admin_note && <Text style={[styles.helper, { color: colors.muted }]}>Admin note: {submission.admin_note}</Text>}
+                  {!!submission.reviewed_at && <Text style={[styles.helper, { color: colors.muted }]}>Reviewed: {formatDate(submission.reviewed_at)}</Text>}
+
+                  {submission.status === "submitted" && (
+                    <View style={styles.reviewActions}>
+                      {expired && <Text style={styles.expiredWarning}>This order has expired. Do not approve it using the normal flow.</Text>}
+                      <TouchableOpacity
+                        disabled={!!reviewingId || expired || order.status !== "pending_payment"}
+                        onPress={() => reviewSubmission(submission, "approve")}
+                        style={[styles.approveButton, { opacity: reviewingId || expired || order.status !== "pending_payment" ? 0.45 : 1 }]}
+                      >
+                        {reviewingId === submission.id ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Verify & approve</Text>}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={!!reviewingId}
+                        onPress={() => reviewSubmission(submission, "reject")}
+                        style={[styles.rejectButton, { opacity: reviewingId ? 0.45 : 1 }]}
+                      >
+                        <Text style={styles.rejectButtonText}>Reject claim</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+        </View>
+      )}
       {!!error && <Text style={styles.error}>{error}</Text>}
     </ScrollView>
   );
@@ -434,6 +660,29 @@ export default function AdminBookManagementScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 40, gap: 13 },
+  sectionTabs: { flexDirection: "row", borderWidth: 1, borderRadius: 12, padding: 4, gap: 5 },
+  sectionTab: { flex: 1, minHeight: 42, borderRadius: 9, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 7, paddingHorizontal: 5 },
+  sectionTabText: { fontFamily: FONTS.body, fontSize: 11, fontWeight: "bold", textAlign: "center" },
+  pendingBadge: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#B3484B", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  pendingBadgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "bold" },
+  paymentSection: { gap: 12 },
+  paymentIntro: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 8 },
+  verificationWarning: { color: "#9B3535", backgroundColor: "#F8E5E5", borderRadius: 9, padding: 10, fontFamily: FONTS.body, fontSize: 11, lineHeight: 17 },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7 },
+  filterChip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  refreshPayments: { marginLeft: "auto", padding: 8 },
+  emptyPayments: { borderWidth: 1, borderRadius: 12, padding: 18, gap: 7 },
+  submissionCard: { borderWidth: 1, borderRadius: 13, padding: 14, gap: 9 },
+  submissionTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  statusPill: { borderRadius: 15, paddingHorizontal: 9, paddingVertical: 6 },
+  paymentFacts: { backgroundColor: "rgba(127,127,127,0.07)", borderRadius: 9, padding: 10, gap: 6 },
+  paymentFact: { fontFamily: FONTS.body, fontSize: 11, lineHeight: 17 },
+  paymentFactStrong: { fontWeight: "bold" },
+  reviewActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 5 },
+  approveButton: { flex: 1, minWidth: 130, minHeight: 43, backgroundColor: "#27633D", borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  rejectButton: { minWidth: 105, minHeight: 43, borderWidth: 1, borderColor: "#B3484B", borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  rejectButtonText: { color: "#B3484B", fontFamily: FONTS.body, fontSize: 11, fontWeight: "bold" },
+  expiredWarning: { color: "#9B3535", fontFamily: FONTS.body, fontSize: 11, width: "100%" },
   center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 25, gap: 12 },
   hero: { padding: 20, borderRadius: 16 },
   heroEyebrow: { color: "#E8D4A7", fontSize: 10, letterSpacing: 1.5, fontWeight: "bold" },

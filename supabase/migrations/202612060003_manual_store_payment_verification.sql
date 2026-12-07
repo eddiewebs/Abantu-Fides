@@ -71,7 +71,7 @@ begin
     raise exception 'not_authorized';
   end if;
 
-  v_transaction_id := upper(regexp_replace(coalesce(trim(p_transaction_id), ''), '\\s+', '', 'g'));
+  v_transaction_id := upper(regexp_replace(coalesce(trim(p_transaction_id), ''), '[[:space:]]+', '', 'g'));
   v_network := lower(coalesce(trim(p_sender_network), ''));
 
   if p_user_id is null

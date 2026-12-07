@@ -393,7 +393,35 @@ export default function LibraryScreen() {
   const [storeBooksLoading, setStoreBooksLoading] = useState(false);
   const [storeBooksError, setStoreBooksError] = useState("");
   const [storeBookSearch, setStoreBookSearch] = useState("");
+  const [orderingBookId, setOrderingBookId] = useState(null);
 
+  const createBookOrder = useCallback(async (book) => {
+    if (orderingBookId) return;
+    setOrderingBookId(book.id);
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData?.session?.access_token) throw new Error("Please sign in again before placing an order.");
+      const idempotencyKey = "fides-" + book.id + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 12);
+      const { data, error } = await supabase.functions.invoke("create-store-order", {
+        body: { items: [{ book_id: book.id }] },
+        headers: { "Idempotency-Key": idempotencyKey },
+      });
+      if (error) {
+        let detail = error.message || "Unable to create your order.";
+        if (error.context && typeof error.context.json === "function") {
+          try { const payload = await error.context.json(); detail = payload?.error || detail; } catch (_) {}
+        }
+        throw new Error(detail);
+      }
+      if (!data?.order_reference) throw new Error("The order service returned an incomplete response. Please refresh and try again.");
+      Alert.alert("Order created", "Your order reference is " + data.order_reference + "\nTotal: TSh " + Number(data.total_tzs || book.price_tzs || 0).toLocaleString() + "\n\nYour order is awaiting payment. HaloPesa payment instructions must be configured before payment can be submitted.", [{ text: "OK" }]);
+    } catch (error) {
+      Alert.alert("Unable to create order", error?.message || "Please try again.");
+    } finally {
+      setOrderingBookId(null);
+    }
+  }, [orderingBookId]);
   const loadStoreBooks = useCallback(async () => {
     setStoreBooksLoading(true);
     setStoreBooksError("");
@@ -1079,6 +1107,16 @@ export default function LibraryScreen() {
                     <Text style={[styles.storeBookAvailability, { color: colors.muted }]}>
                       Published · ABANTU FIDES
                     </Text>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      disabled={!!orderingBookId}
+                      onPress={() => createBookOrder(book)}
+                      style={[styles.storeOrderButton, { backgroundColor: colors.burgundy, opacity: orderingBookId && orderingBookId !== book.id ? 0.55 : 1 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={"Order " + book.title}
+                    >
+                      {orderingBookId === book.id ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Text style={styles.storeOrderButtonText}>Order this book</Text>}
+                    </TouchableOpacity>
                   </View>
                 </View>
               ))}
@@ -1196,6 +1234,8 @@ const styles = StyleSheet.create({
   storeBookDescription: { fontFamily: FONTS.body, fontSize: 10, lineHeight: 15, marginTop: 3 },
   storeBookPrice: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold", marginTop: 5 },
   storeBookAvailability: { fontFamily: FONTS.body, fontSize: 8, marginTop: 1 },
+  storeOrderButton: { minHeight: 39, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, marginTop: 9 },
+  storeOrderButtonText: { color: "#FFFFFF", fontFamily: FONTS.body, fontSize: 11, fontWeight: "bold" },
   readerScreen: { flex: 1 },
   readerHeader: { minHeight: 66, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", borderBottomWidth: 1 },
   readerBackButton: { width: 38, height: 38, borderRadius: 10, justifyContent: "center", alignItems: "center" },

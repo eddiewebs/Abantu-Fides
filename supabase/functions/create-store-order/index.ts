@@ -85,23 +85,14 @@ Deno.serve(async (request: Request) => {
 
     const candidate = rawItem as Record<string, unknown>;
     const bookId = candidate.book_id;
-    const fileId = candidate.file_id;
-
-    if (
-      typeof bookId !== "string" ||
-      typeof fileId !== "string" ||
-      !UUID_PATTERN.test(bookId) ||
-      !UUID_PATTERN.test(fileId)
-    ) {
-      return respond(400, { error: "invalid_book_or_file_id" });
+    if (typeof bookId !== "string" || !UUID_PATTERN.test(bookId)) {
+      return respond(400, { error: "invalid_book_id" });
     }
-
     if (seenBooks.has(bookId)) {
       return respond(400, { error: "duplicate_book_in_cart" });
     }
-
     seenBooks.add(bookId);
-    items.push({ book_id: bookId, file_id: fileId });
+    items.push({ book_id: bookId, file_id: "" });
   }
 
   // Validate the access token with Supabase Auth. Never trust a user_id from
@@ -122,6 +113,20 @@ Deno.serve(async (request: Request) => {
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // Resolve private file IDs on the trusted server; student clients cannot read store_book_files.
+  for (const item of items) {
+    const { data: fileRecord, error: fileError } = await adminClient
+      .from("store_book_files")
+      .select("id")
+      .eq("book_id", item.book_id)
+      .limit(1)
+      .maybeSingle();
+    if (fileError || !fileRecord?.id) {
+      return respond(409, { error: "book_file_unavailable" });
+    }
+    item.file_id = fileRecord.id;
+  }
 
   const { data, error } = await adminClient.rpc("create_store_order", {
     p_user_id: userData.user.id,

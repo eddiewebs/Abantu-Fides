@@ -67,6 +67,10 @@ export default function AdminBookManagementScreen() {
   const [submissionFilter, setSubmissionFilter] = useState("submitted");
   const [paymentError, setPaymentError] = useState("");
   const [paymentNotice, setPaymentNotice] = useState("");
+  const [receivingNumber, setReceivingNumber] = useState("");
+  const [paymentInstructions, setPaymentInstructions] = useState("Send the exact order amount to the HaloPesa number shown. After payment, enter the transaction ID from your mobile-money confirmation message.");
+  const [loadingPaymentSettings, setLoadingPaymentSettings] = useState(false);
+  const [savingPaymentSettings, setSavingPaymentSettings] = useState(false);
 
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -140,6 +144,59 @@ export default function AdminBookManagementScreen() {
     }
   }, []);
 
+  const loadPaymentSettings = useCallback(async () => {
+    setLoadingPaymentSettings(true);
+    setPaymentError("");
+    try {
+      const { data, error: queryError } = await supabase
+        .from("store_payment_settings")
+        .select("id,receiving_number,instructions,is_active,updated_at")
+        .eq("id", "active")
+        .maybeSingle();
+      if (queryError) throw queryError;
+      setReceivingNumber(data?.receiving_number || "");
+      setPaymentInstructions(data?.instructions || "Send the exact order amount to the HaloPesa number shown. After payment, enter the transaction ID from your mobile-money confirmation message.");
+    } catch (e) {
+      setPaymentError(e.message || "Unable to load HaloPesa settings. Deploy migration 004 first.");
+    } finally {
+      setLoadingPaymentSettings(false);
+    }
+  }, []);
+
+  const savePaymentSettings = useCallback(async () => {
+    const number = receivingNumber.trim();
+    const instructions = paymentInstructions.trim();
+    if (number.length < 5 || number.length > 30) {
+      setPaymentError("Enter a valid HaloPesa receiving number (5–30 characters).");
+      return;
+    }
+    if (instructions.length < 10 || instructions.length > 1000) {
+      setPaymentError("Payment instructions must contain 10–1000 characters.");
+      return;
+    }
+    setSavingPaymentSettings(true);
+    setPaymentError("");
+    setPaymentNotice("");
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      const { error: saveError } = await supabase.from("store_payment_settings").upsert({
+        id: "active",
+        receiving_number: number,
+        instructions,
+        is_active: true,
+        updated_by: userData?.user?.id || null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "id" });
+      if (saveError) throw saveError;
+      setPaymentNotice("HaloPesa checkout settings saved. Students can now see these instructions at checkout.");
+    } catch (e) {
+      setPaymentError(e.message || "Unable to save HaloPesa settings.");
+    } finally {
+      setSavingPaymentSettings(false);
+    }
+  }, [receivingNumber, paymentInstructions]);
+
   useEffect(() => {
     let alive = true;
     async function verify() {
@@ -148,7 +205,7 @@ export default function AdminBookManagementScreen() {
         if (authError) throw authError;
         const email = data?.user?.email?.trim().toLowerCase();
         if (alive) setAuthorized(email === ADMIN_EMAIL);
-        if (email === ADMIN_EMAIL) await Promise.all([loadBooks(), loadSubmissions()]);
+        if (email === ADMIN_EMAIL) await Promise.all([loadBooks(), loadSubmissions(), loadPaymentSettings()]);
       } catch (e) {
         if (alive) setError(e.message || "Unable to verify administrator access.");
       } finally {
@@ -157,7 +214,7 @@ export default function AdminBookManagementScreen() {
     }
     verify();
     return () => { alive = false; };
-  }, [loadBooks, loadSubmissions]);
+  }, [loadBooks, loadSubmissions, loadPaymentSettings]);
 
   function reviewSubmission(submission, decision) {
     const order = submission.order || {};
@@ -484,6 +541,12 @@ export default function AdminBookManagementScreen() {
             </View>
           )}
         </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => { setActiveSection("settings"); loadPaymentSettings(); }}
+          style={[styles.sectionTab, activeSection === "settings" && { backgroundColor: colors.burgundy }]}
+        >
+          <Text style={[styles.sectionTabText, { color: activeSection === "settings" ? "#FFFFFF" : colors.text }]}>Payment Settings</Text>
+        </TouchableOpacity>
       </View>
 
       {activeSection === "books" ? (
@@ -652,6 +715,53 @@ export default function AdminBookManagementScreen() {
               );
             })}
         </View>
+      ) : (
+        <View style={styles.paymentSection}>
+          <View style={[styles.paymentIntro, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>HaloPesa Checkout Settings</Text>
+            <Text style={[styles.helper, { color: colors.muted }]}>
+              Set the number that receives student payments. This number is stored in Supabase, not in the app source code. Authenticated students can read it only as part of checkout; only the administrator can change it.
+            </Text>
+          </View>
+          <View style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={labelStyle}>HaloPesa receiving number *</Text>
+            <TextInput
+              value={receivingNumber}
+              onChangeText={setReceivingNumber}
+              placeholder="Enter your HaloPesa receiving number"
+              placeholderTextColor={colors.muted}
+              keyboardType="phone-pad"
+              style={inputStyle}
+              maxLength={30}
+            />
+            <Text style={labelStyle}>Student payment instructions *</Text>
+            <TextInput
+              value={paymentInstructions}
+              onChangeText={setPaymentInstructions}
+              placeholder="Explain how students should pay and submit their transaction ID."
+              placeholderTextColor={colors.muted}
+              multiline
+              numberOfLines={5}
+              maxLength={1000}
+              style={[inputStyle, styles.multiline]}
+            />
+            <Text style={[styles.helper, { color: colors.muted }]}>
+              Students may pay from M-Pesa, Mixx by Yas, Airtel Money or HaloPesa. They must send the exact order amount and submit the transaction ID from their confirmation message. Verify every payment in HaloPesa history before approving.
+            </Text>
+            {!!paymentError && <Text style={styles.error}>{paymentError}</Text>}
+            {!!paymentNotice && <Text style={[styles.notice, { color: colors.gold }]}>{paymentNotice}</Text>}
+            <TouchableOpacity
+              disabled={savingPaymentSettings || loadingPaymentSettings}
+              onPress={savePaymentSettings}
+              style={[styles.primaryButton, { backgroundColor: colors.burgundy, opacity: savingPaymentSettings || loadingPaymentSettings ? 0.55 : 1 }]}
+            >
+              {savingPaymentSettings ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>Save payment settings</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={loadPaymentSettings} style={styles.cancelButton}>
+              <Text style={[styles.helper, { color: colors.gold }]}>{loadingPaymentSettings ? "Refreshing..." : "Reload saved settings"}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       )}
       {!!error && <Text style={styles.error}>{error}</Text>}
     </ScrollView>
@@ -666,6 +776,7 @@ const styles = StyleSheet.create({
   pendingBadge: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#B3484B", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   pendingBadgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "bold" },
   paymentSection: { gap: 12 },
+  settingsNote: { fontFamily: FONTS.body, fontSize: 11, lineHeight: 17 },
   paymentIntro: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 8 },
   verificationWarning: { color: "#9B3535", backgroundColor: "#F8E5E5", borderRadius: 9, padding: 10, fontFamily: FONTS.body, fontSize: 11, lineHeight: 17 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7 },

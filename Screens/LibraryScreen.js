@@ -394,6 +394,14 @@ export default function LibraryScreen() {
   const [storeBooksError, setStoreBooksError] = useState("");
   const [storeBookSearch, setStoreBookSearch] = useState("");
   const [orderingBookId, setOrderingBookId] = useState(null);
+  const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [checkoutSettings, setCheckoutSettings] = useState(null);
+  const [checkoutSettingsLoading, setCheckoutSettingsLoading] = useState(false);
+  const [senderNetwork, setSenderNetwork] = useState("mpesa");
+  const [transactionId, setTransactionId] = useState("");
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentSubmission, setPaymentSubmission] = useState(null);
+  const [checkoutError, setCheckoutError] = useState("");
 
   const createBookOrder = useCallback(async (book) => {
     if (orderingBookId) return;
@@ -415,13 +423,92 @@ export default function LibraryScreen() {
         throw new Error(detail);
       }
       if (!data?.order_reference) throw new Error("The order service returned an incomplete response. Please refresh and try again.");
-      Alert.alert("Order created", "Your order reference is " + data.order_reference + "\nTotal: TSh " + Number(data.total_tzs || book.price_tzs || 0).toLocaleString() + "\n\nYour order is awaiting payment. HaloPesa payment instructions must be configured before payment can be submitted.", [{ text: "OK" }]);
+      setCheckoutError("");
+      setPaymentSubmission(null);
+      setTransactionId("");
+      setSenderNetwork("mpesa");
+      setCheckoutOrder({
+        order_id: data.order_id,
+        order_reference: data.order_reference,
+        total_tzs: Number(data.total_tzs || book.price_tzs || 0),
+        currency: data.currency || "TZS",
+        status: data.status || "pending_payment",
+        book_title: book.title,
+      });
+      setCheckoutSettingsLoading(true);
+      const { data: settings, error: settingsError } = await supabase
+        .from("store_payment_settings")
+        .select("receiving_number,instructions,is_active")
+        .eq("id", "active")
+        .eq("is_active", true)
+        .maybeSingle();
+      if (settingsError) {
+        setCheckoutError("Your order was created, but payment instructions could not be loaded. Please contact the administrator before sending money.");
+        setCheckoutSettings(null);
+      } else {
+        setCheckoutSettings(settings || null);
+      }
+      setCheckoutSettingsLoading(false);
     } catch (error) {
       Alert.alert("Unable to create order", error?.message || "Please try again.");
     } finally {
       setOrderingBookId(null);
     }
   }, [orderingBookId]);
+
+  const submitPaymentClaim = useCallback(async () => {
+    if (!checkoutOrder || submittingPayment || paymentSubmission) return;
+    const cleanTransactionId = transactionId.trim();
+    if (cleanTransactionId.length < 5 || cleanTransactionId.length > 100) {
+      setCheckoutError("Enter the transaction ID shown in your mobile-money confirmation message.");
+      return;
+    }
+    if (!checkoutSettings?.receiving_number) {
+      setCheckoutError("Payment instructions are not configured yet. Please do not send money until the receiving number appears here.");
+      return;
+    }
+    setSubmittingPayment(true);
+    setCheckoutError("");
+    try {
+      const { data, error } = await supabase.functions.invoke("submit-store-payment", {
+        body: {
+          order_reference: checkoutOrder.order_reference,
+          transaction_id: cleanTransactionId,
+          sender_network: senderNetwork,
+        },
+      });
+      if (error) {
+        let detail = error.message || "Unable to submit payment details.";
+        if (error.context && typeof error.context.json === "function") {
+          try { const payload = await error.context.json(); detail = payload?.error || detail; } catch (_) {}
+        }
+        throw new Error(detail);
+      }
+      if (!data?.submission_id) throw new Error("The payment service returned an incomplete response.");
+      setPaymentSubmission(data);
+      setTransactionId("");
+    } catch (error) {
+      const message = error?.message || "Unable to submit payment details.";
+      if (message.includes("transaction_id_already_submitted")) {
+        setCheckoutError("This transaction ID has already been submitted. Check the ID or contact the administrator.");
+      } else if (message.includes("order_not_payable")) {
+        setCheckoutError("This order is no longer payable. Please contact the administrator.");
+      } else {
+        setCheckoutError(message);
+      }
+    } finally {
+      setSubmittingPayment(false);
+    }
+  }, [checkoutOrder, submittingPayment, paymentSubmission, transactionId, checkoutSettings, senderNetwork]);
+
+  const closeCheckout = useCallback(() => {
+    setCheckoutOrder(null);
+    setCheckoutSettings(null);
+    setPaymentSubmission(null);
+    setCheckoutError("");
+    setTransactionId("");
+  }, []);
+
   const loadStoreBooks = useCallback(async () => {
     setStoreBooksLoading(true);
     setStoreBooksError("");
@@ -967,6 +1054,96 @@ export default function LibraryScreen() {
     if (activeTab === "Premium") {
       if (isStoreAdmin) return <AdminBookManagementScreen />;
 
+      if (checkoutOrder) {
+        const networks = [
+          { key: "mpesa", label: "M-Pesa" },
+          { key: "mixx_by_yas", label: "Mixx by Yas" },
+          { key: "airtel_money", label: "Airtel Money" },
+          { key: "halopesa", label: "HaloPesa" },
+        ];
+        return (
+          <View style={styles.storeSection}>
+            <View style={[styles.storeHero, { backgroundColor: colors.burgundy }]}>
+              <Text style={styles.storeEyebrow}>ABANTU FIDES · SECURE CHECKOUT</Text>
+              <Text style={styles.storeHeroTitle}>Complete your book order</Text>
+              <Text style={styles.storeHeroText}>{checkoutOrder.book_title || "Premium book"}</Text>
+            </View>
+            <View style={[styles.checkoutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionHeading, { color: colors.burgundy }]}>Order summary</Text>
+              <Text style={[styles.checkoutLabel, { color: colors.muted }]}>Order reference</Text>
+              <Text selectable style={[styles.checkoutValue, { color: colors.text }]}>{checkoutOrder.order_reference}</Text>
+              <Text style={[styles.checkoutLabel, { color: colors.muted }]}>Amount to pay</Text>
+              <Text style={[styles.checkoutAmount, { color: colors.burgundy }]}>TSh {Number(checkoutOrder.total_tzs || 0).toLocaleString()}</Text>
+            </View>
+
+            {checkoutSettingsLoading ? (
+              <View style={styles.libraryLoading}><ActivityIndicator color={colors.gold} /><Text style={[styles.collectionSubtitle, { color: colors.muted }]}>Loading payment instructions...</Text></View>
+            ) : checkoutSettings?.receiving_number ? (
+              <View style={[styles.checkoutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.sectionHeading, { color: colors.burgundy }]}>Pay through HaloPesa</Text>
+                <Text style={[styles.checkoutLabel, { color: colors.muted }]}>Receiving number</Text>
+                <Text selectable style={[styles.checkoutNumber, { color: colors.text }]}>{checkoutSettings.receiving_number}</Text>
+                <Text style={[styles.bodyText, { color: colors.muted }]}>{checkoutSettings.instructions}</Text>
+                <Text style={[styles.checkoutNotice, { color: colors.text }]}>Pay exactly TSh {Number(checkoutOrder.total_tzs || 0).toLocaleString()} to the number above. You can send from any of the supported mobile-money networks below. Do not submit until you have received a successful payment confirmation.</Text>
+              </View>
+            ) : (
+              <View style={[styles.checkoutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.sectionHeading, { color: colors.burgundy }]}>Payment number not available</Text>
+                <Text style={[styles.bodyText, { color: colors.muted }]}>The administrator has not configured the HaloPesa receiving number yet. Your order has been created, but do not send money. Please return later or contact the academy administrator.</Text>
+              </View>
+            )}
+
+            {paymentSubmission ? (
+              <View style={[styles.checkoutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.checkoutSuccessTitle, { color: "#27633D" }]}>Payment details submitted</Text>
+                <Text style={[styles.bodyText, { color: colors.text }]}>Your order is now awaiting administrator verification. Your book will become available only after the payment is verified in HaloPesa.</Text>
+                <Text style={[styles.checkoutLabel, { color: colors.muted }]}>Submission status</Text>
+                <Text style={[styles.checkoutValue, { color: colors.text }]}>AWAITING ADMIN VERIFICATION</Text>
+                <Text selectable style={[styles.checkoutLabel, { color: colors.muted }]}>Submission reference: {paymentSubmission.submission_id}</Text>
+              </View>
+            ) : (
+              <View style={[styles.checkoutCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.sectionHeading, { color: colors.burgundy }]}>Submit payment confirmation</Text>
+                <Text style={[styles.checkoutLabel, { color: colors.text }]}>Which network did you pay from?</Text>
+                <View style={styles.checkoutNetworkRow}>
+                  {networks.map((network) => {
+                    const selected = senderNetwork === network.key;
+                    return (
+                      <TouchableOpacity key={network.key} onPress={() => setSenderNetwork(network.key)} style={[styles.checkoutNetworkChip, { backgroundColor: selected ? colors.burgundy : colors.surfaceAlt, borderColor: selected ? colors.burgundy : colors.border }]}>
+                        <Text style={{ color: selected ? "#FFFFFF" : colors.text, fontFamily: FONTS.body, fontSize: 10, fontWeight: "bold" }}>{network.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={[styles.checkoutLabel, { color: colors.text }]}>Transaction ID from your payment message</Text>
+                <TextInput
+                  value={transactionId}
+                  onChangeText={setTransactionId}
+                  placeholder="Enter transaction ID"
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  style={[styles.librarySearch, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+                  editable={!submittingPayment}
+                />
+                <Text style={[styles.checkoutHint, { color: colors.muted }]}>Submitting this ID does not unlock the book. The administrator must independently verify the transaction and amount in HaloPesa.</Text>
+                {!!checkoutError && <Text style={styles.inlineError}>{checkoutError}</Text>}
+                <TouchableOpacity
+                  disabled={submittingPayment || checkoutSettingsLoading || !checkoutSettings?.receiving_number || transactionId.trim().length < 5}
+                  onPress={submitPaymentClaim}
+                  style={[styles.storeOrderButton, { backgroundColor: colors.burgundy, minHeight: 48, opacity: submittingPayment || checkoutSettingsLoading || !checkoutSettings?.receiving_number || transactionId.trim().length < 5 ? 0.5 : 1 }]}
+                >
+                  {submittingPayment ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.storeOrderButtonText}>Submit payment details</Text>}
+                </TouchableOpacity>
+              </View>
+            )}
+            <TouchableOpacity onPress={closeCheckout} style={styles.checkoutBackButton}>
+              <Text style={[styles.textButtonLabel, { color: colors.gold }]}>‹ Back to Premium Bookstore</Text>
+            </TouchableOpacity>
+          </View>
+        );
+      }
+
       const visibleBooks = storeBooks.filter((book) => {
         const query = storeBookSearch.trim().toLowerCase();
         if (!query) return true;
@@ -1236,6 +1413,17 @@ const styles = StyleSheet.create({
   storeBookAvailability: { fontFamily: FONTS.body, fontSize: 8, marginTop: 1 },
   storeOrderButton: { minHeight: 39, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, marginTop: 9 },
   storeOrderButtonText: { color: "#FFFFFF", fontFamily: FONTS.body, fontSize: 11, fontWeight: "bold" },
+  checkoutCard: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 9 },
+  checkoutLabel: { fontFamily: FONTS.body, fontSize: 10, fontWeight: "bold", letterSpacing: 0.4, marginTop: 3 },
+  checkoutValue: { fontFamily: FONTS.body, fontSize: 13, fontWeight: "bold" },
+  checkoutAmount: { fontFamily: FONTS.heading, fontSize: 25, fontWeight: "bold" },
+  checkoutNumber: { fontFamily: FONTS.heading, fontSize: 22, fontWeight: "bold", letterSpacing: 0.6 },
+  checkoutNotice: { fontFamily: FONTS.body, fontSize: 11, lineHeight: 17, marginTop: 5 },
+  checkoutNetworkRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginVertical: 5 },
+  checkoutNetworkChip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 9 },
+  checkoutHint: { fontFamily: FONTS.body, fontSize: 10, lineHeight: 16, marginTop: 4 },
+  checkoutSuccessTitle: { fontFamily: FONTS.heading, fontSize: 17, fontWeight: "bold" },
+  checkoutBackButton: { alignItems: "center", paddingVertical: 12 },
   readerScreen: { flex: 1 },
   readerHeader: { minHeight: 66, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", borderBottomWidth: 1 },
   readerBackButton: { width: 38, height: 38, borderRadius: 10, justifyContent: "center", alignItems: "center" },

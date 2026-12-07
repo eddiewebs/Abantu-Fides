@@ -436,19 +436,24 @@ export default function LibraryScreen() {
         book_title: book.title,
       });
       setCheckoutSettingsLoading(true);
-      const { data: settings, error: settingsError } = await supabase
-        .from("store_payment_settings")
-        .select("receiving_number,instructions,is_active")
-        .eq("id", "active")
-        .eq("is_active", true)
-        .maybeSingle();
-      if (settingsError) {
+      try {
+        const { data: settings, error: settingsError } = await supabase
+          .from("store_payment_settings")
+          .select("receiving_number,instructions,is_active")
+          .eq("id", "active")
+          .eq("is_active", true)
+          .maybeSingle();
+        if (settingsError) throw settingsError;
+        setCheckoutSettings(settings || null);
+        if (!settings?.receiving_number) {
+          setCheckoutError("The order is created, but the administrator has not configured the receiving number. Do not send money yet.");
+        }
+      } catch (settingsError) {
         setCheckoutError("Your order was created, but payment instructions could not be loaded. Please contact the administrator before sending money.");
         setCheckoutSettings(null);
-      } else {
-        setCheckoutSettings(settings || null);
+      } finally {
+        setCheckoutSettingsLoading(false);
       }
-      setCheckoutSettingsLoading(false);
     } catch (error) {
       Alert.alert("Unable to create order", error?.message || "Please try again.");
     } finally {

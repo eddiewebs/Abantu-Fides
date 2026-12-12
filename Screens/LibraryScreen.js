@@ -156,6 +156,35 @@ function isGutenbergDownloadUrl(value = "") {
   }
 }
 
+const MAX_PDF_BOOKMARKS = 200;
+const MAX_PDF_BOOKMARK_PAGE = 100000;
+const MAX_PDF_BOOKMARK_LABEL_LENGTH = 80;
+
+function sanitizePdfBookmarks(value) {
+  if (!Array.isArray(value) || value.length > MAX_PDF_BOOKMARKS) return null;
+
+  const seenPages = new Set();
+  const safeBookmarks = [];
+
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    if (!Number.isSafeInteger(item.page) || item.page < 1 || item.page > MAX_PDF_BOOKMARK_PAGE) return null;
+    if (item.label !== undefined && typeof item.label !== "string") return null;
+    if (typeof item.label === "string" && item.label.length > MAX_PDF_BOOKMARK_LABEL_LENGTH) return null;
+    if (seenPages.has(item.page)) continue;
+
+    seenPages.add(item.page);
+    safeBookmarks.push({
+      page: item.page,
+      label: typeof item.label === "string" && item.label.trim()
+        ? item.label.trim()
+        : "Page " + item.page,
+    });
+  }
+
+  return safeBookmarks.sort((a, b) => a.page - b.page);
+}
+
 function cleanTextDocument(value, extension) {
   if (extension === "rtf") {
     return value
@@ -822,7 +851,15 @@ export default function LibraryScreen() {
       const bookmarkKey = "@fides/library/bookmarks/" + userResult.user.id + "/" + encodeURIComponent(item.path);
       const storedBookmarks = await AsyncStorage.getItem(bookmarkKey);
       setReaderDocumentKey(bookmarkKey);
-      setReaderBookmarks(storedBookmarks ? JSON.parse(storedBookmarks) : []);
+      let parsedBookmarks = [];
+      if (storedBookmarks) {
+        try {
+          parsedBookmarks = JSON.parse(storedBookmarks);
+        } catch {
+          parsedBookmarks = [];
+        }
+      }
+      setReaderBookmarks(sanitizePdfBookmarks(parsedBookmarks) || []);
 
       if (["txt", "md", "rtf"].includes(item.extension)) {
         const response = await fetch(data.signedUrl);
@@ -938,9 +975,11 @@ export default function LibraryScreen() {
           onMessage={async (event) => {
             try {
               const message = JSON.parse(event.nativeEvent.data);
-              if (message?.type === "FIDES_BOOKMARKS" && readerDocumentKey) {
-                const safeBookmarks = Array.isArray(message.bookmarks) ? message.bookmarks : [];
-                await AsyncStorage.setItem(readerDocumentKey, JSON.stringify(safeBookmarks));
+              if (readerKind === "pdf" && message?.type === "FIDES_BOOKMARKS" && readerDocumentKey) {
+                const safeBookmarks = sanitizePdfBookmarks(message.bookmarks);
+                if (safeBookmarks) {
+                  await AsyncStorage.setItem(readerDocumentKey, JSON.stringify(safeBookmarks));
+                }
               }
             } catch (error) {
               console.warn("Unable to save PDF bookmarks:", error?.message || error);

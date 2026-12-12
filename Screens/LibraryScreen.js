@@ -928,7 +928,9 @@ export default function LibraryScreen() {
           style={styles.webView}
           originWhitelist={readerKind === "web"
             ? ["https://www.gutenberg.org", "https://gutenberg.org"]
-            : ["https://kcqrsptahskzsmhnlfjn.supabase.co", "about:blank"]}
+            : readerKind === "pdf"
+              ? ["*"]
+              : ["https://kcqrsptahskzsmhnlfjn.supabase.co", "about:blank"]}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled

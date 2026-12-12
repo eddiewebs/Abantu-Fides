@@ -150,7 +150,7 @@ function isGutenbergDownloadUrl(value = "") {
   try {
     const parsed = new URL(value);
     return isAllowedGutenbergPageUrl(parsed.origin) &&
-      /\.(?:epub|mobi|azw3?|kfx|pdf|zip|txt|rtf|docx?)(?:$|[?#])/i.test(parsed.pathname + parsed.search + parsed.hash);
+      /\.(?:epub|mobi|azw3?|kfx|pdf|zip|txt|rtf|docx?)$/i.test(parsed.pathname);
   } catch {
     return false;
   }

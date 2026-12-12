@@ -926,9 +926,9 @@ export default function LibraryScreen() {
             ? { html: createPdfReaderHtml(readerUrl, readerBookmarks), baseUrl: SUPABASE_BASE_URL }
             : { uri: readerUrl }}
           style={styles.webView}
-          originWhitelist={readerKind === "pdf"
-            ? ["https://kcqrsptahskzsmhnlfjn.supabase.co", "about:blank"]
-            : ["https://www.gutenberg.org", "https://gutenberg.org"]}
+          originWhitelist={readerKind === "web"
+            ? ["https://www.gutenberg.org", "https://gutenberg.org"]
+            : ["https://kcqrsptahskzsmhnlfjn.supabase.co", "about:blank"]}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
@@ -970,7 +970,7 @@ export default function LibraryScreen() {
             if (!request?.url) return false;
             if (request.isTopFrame === false) return false;
 
-            if (readerKind === "pdf") {
+            if (readerKind !== "web") {
               if (request.url === "about:blank") return true;
               try {
                 const parsed = new URL(request.url);

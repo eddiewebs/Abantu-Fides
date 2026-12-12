@@ -88,7 +88,7 @@ const LANGUAGE_CONFIG = {
         id: 'B03',
         title: 'Intermediate Biblical Hebrew',
         subtitle: 'Verb systems, syntax and guided biblical reading',
-        totalLessons: 10,
+        totalLessons: 8,
         storageKey: 'ABANTU_FIDES_BIBLICAL_HEBREW_B03_PROGRESS',
         status: 'available',
       },

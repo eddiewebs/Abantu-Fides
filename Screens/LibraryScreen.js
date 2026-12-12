@@ -121,10 +121,23 @@ function friendlyError(error) {
   return message;
 }
 
+function isAllowedGutenbergPageUrl(value = "") {
+  try {
+    const parsed = new URL(value);
+    const hostname = parsed.hostname.toLowerCase();
+    return parsed.protocol === "https:" &&
+      (hostname === "www.gutenberg.org" || hostname === "gutenberg.org") &&
+      !parsed.username && !parsed.password &&
+      (!parsed.port || parsed.port === "443");
+  } catch {
+    return false;
+  }
+}
+
 function getGutenbergReadableUrl(downloadUrl) {
   try {
     const parsed = new URL(downloadUrl);
-    if (!/(^|\.)gutenberg\.org$/i.test(parsed.hostname)) return null;
+    if (!isAllowedGutenbergPageUrl(parsed.origin)) return null;
     const match = parsed.pathname.match(/\/(?:ebooks|files|cache\/epub)\/(\d+)(?:\/|$|\.)/i);
     if (!match) return null;
     return "https://www.gutenberg.org/ebooks/" + match[1] + ".html.images";
@@ -133,11 +146,15 @@ function getGutenbergReadableUrl(downloadUrl) {
   }
 }
 
-function isGutenbergDownloadUrl(url = "") {
-  return /(^|\.)gutenberg\.org/i.test(url) &&
-    /\.(?:epub|mobi|azw3?|kfx|pdf|zip|txt|rtf|docx?)(?:$|[?#])/i.test(url);
+function isGutenbergDownloadUrl(value = "") {
+  try {
+    const parsed = new URL(value);
+    return isAllowedGutenbergPageUrl(parsed.origin) &&
+      /\.(?:epub|mobi|azw3?|kfx|pdf|zip|txt|rtf|docx?)(?:$|[?#])/i.test(parsed.pathname + parsed.search + parsed.hash);
+  } catch {
+    return false;
+  }
 }
-
 
 function cleanTextDocument(value, extension) {
   if (extension === "rtf") {
@@ -586,6 +603,10 @@ export default function LibraryScreen() {
   const [libraryFilter, setLibraryFilter] = useState("All");
 
   function openGutenberg(url) {
+    if (!isAllowedGutenbergPageUrl(url)) {
+      setLoadError("For your safety, FIDES only opens trusted Project Gutenberg pages inside this reader.");
+      return;
+    }
     setLoadError("");
     setPageTitle("Project Gutenberg");
     setReaderUrl(url);
@@ -905,7 +926,9 @@ export default function LibraryScreen() {
             ? { html: createPdfReaderHtml(readerUrl, readerBookmarks), baseUrl: SUPABASE_BASE_URL }
             : { uri: readerUrl }}
           style={styles.webView}
-          originWhitelist={readerKind === "pdf" ? ["*"] : ["http://*", "https://*"]}
+          originWhitelist={readerKind === "pdf"
+            ? ["https://kcqrsptahskzsmhnlfjn.supabase.co", "about:blank"]
+            : ["https://www.gutenberg.org", "https://gutenberg.org"]}
           javaScriptEnabled
           domStorageEnabled
           sharedCookiesEnabled
@@ -928,7 +951,10 @@ export default function LibraryScreen() {
           onNavigationStateChange={(navigation) => { setCanGoBack(navigation.canGoBack); if (navigation.title && navigation.title !== "about:blank") setPageTitle(navigation.title); }}
           onOpenWindow={(event) => {
             const targetUrl = event.nativeEvent.targetUrl;
-            if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+            if (!isAllowedGutenbergPageUrl(targetUrl)) {
+              setLoadError("FIDES blocked a link outside the trusted Project Gutenberg website.");
+              return;
+            }
             if (isGutenbergDownloadUrl(targetUrl)) openGutenbergDownload(targetUrl);
             else openGutenberg(targetUrl);
           }}
@@ -941,8 +967,26 @@ export default function LibraryScreen() {
             }
           }}
           onShouldStartLoadWithRequest={(request) => {
-            if (!/^https?:\/\//i.test(request.url)) return false;
-            if (request.isTopFrame !== false && isGutenbergDownloadUrl(request.url)) {
+            if (!request?.url) return false;
+            if (request.isTopFrame === false) return false;
+
+            if (readerKind === "pdf") {
+              if (request.url === "about:blank") return true;
+              try {
+                const parsed = new URL(request.url);
+                return parsed.protocol === "https:" &&
+                  parsed.hostname.toLowerCase() === "kcqrsptahskzsmhnlfjn.supabase.co" &&
+                  (!parsed.port || parsed.port === "443");
+              } catch {
+                return false;
+              }
+            }
+
+            if (!isAllowedGutenbergPageUrl(request.url)) {
+              setLoadError("FIDES blocked navigation to a website outside the trusted Project Gutenberg domain.");
+              return false;
+            }
+            if (isGutenbergDownloadUrl(request.url)) {
               openGutenbergDownload(request.url);
               return false;
             }
